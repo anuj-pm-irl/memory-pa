@@ -54,6 +54,14 @@ When the previews look right, you can tell your routine to apply them within tha
 
 For an API-backed routine, `fetch --since YYYY-MM-DD --until YYYY-MM-DD --limit 10` lists one page. Passing `--page-token` with the returned `next_page` continues the same window. Granola uses creation dates and Pocket uses UTC recording date filters. `next_page` can also appear for a Granola transcript. Collect the pages you need before treating a transcript as complete. If you stop at your run limit, report that more remain.
 
+## Check meeting actions before saving
+
+Read the full authorized material before summarizing. Keep a separate checklist of agreed work, including commitments made early. For example, building a reusable catalog, preparing two sample pitches, briefing a colleague and arranging a meeting are four different tasks. Keep suggestions out of the list and flag uncertain items for review. Check existing topic actions first and reuse their IDs for updates.
+
+In v0.1.5, pass the agreed new or updated task texts as `expected_actions` in the proposal. Use `[]` if none were agreed. Omit the field when coverage is incomplete. Preview with `memory-pa add --proposal - --json`. The `action_warnings` list uses one-based positions. It flags missing, extra or repeated text after ignoring case and whitespace. An omitted checklist produces an unchecked warning for meetings, recordings and proposals containing actions. Review differences against the source and preview any corrected proposal again.
+
+Warnings do not block saving. The CLI compares wording, so it cannot find a commitment missed by both lists or decide whether a discussion was a promise. The checklist is bound to the preview token and stays out of stored notes. Existing workspaces need no conversion.
+
 ## Bring notes from another app
 
 Use its official connector or export the note as text. Ask your assistant to make the same [capture proposal](format.md) with the app name, a stable record ID when available, and the excerpt you choose. Review one item before setting a routine for that source.

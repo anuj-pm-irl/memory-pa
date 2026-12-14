@@ -14,6 +14,10 @@
     "source": {"$ref": "#/$defs/origin"},
     "summary": {"type": "string", "minLength": 1, "maxLength": 8000},
     "decisions": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/line"}},
+    "expected_actions": {
+      "description": "Preview-only checklist of distinct agreed action texts for this capture, prepared before summarizing. Use [] when none are agreed.",
+      "type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/line"}
+    },
     "actions": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/proposed_action"}},
     "entities": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/proposed_entity"}}
   },

@@ -28,6 +28,7 @@ Browse the [complete Avengers workspace](../examples/workspace/index.md) to see 
 
 A [v1 proposal](../schemas/proposal-v1.json) requires `format_version`, `topic`, `title`, `source`, and `text`. You can add dates, a summary, decisions, actions, and entities. See the [standalone breakfast meeting proposal](../examples/breakfast-in-a-blackout.json).
 
+- For meetings, use the optional [action checklist](note-takers.md#check-meeting-actions-before-saving) in `expected_actions`. The preview compares these strings to the resolved task text. This field is not saved.
 - Set `source.kind` to `note`, `file`, `meeting`, `recording`, `email`, `chat`, or `other`. If the source offers a stable ID, include `source.external` with `provider`, `account`, and `id`. Use a consistent account label for that provider. Include `source.url` when you have a link that people with access can open.
 - Keep each decision and fact tied to the supplied text. Leave a date, speaker, or identity open when the source leaves it open. Add an explicit source-backed `basis` when linking a mention to an existing entity `id`. A matching name prompts for review. Set `distinct: true` after confirming the name belongs to a different entity.
 - New actions get stable IDs and start `open` by default. To complete or update one, include its `id` and the new fields in a proposal with evidence from the same topic. Use `show` on the topic summary to find open action IDs. Earlier notes stay available in the action history.

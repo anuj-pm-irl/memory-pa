@@ -71,6 +71,36 @@ def _output(args, data, lines=()):
             print(line)
 
 
+def _action_review(proposal, source):
+    """Compare the assistant's independent checklist to resolved action text."""
+    def positions(items):
+        result = {}
+        for number, item in enumerate(items, 1):
+            key = " ".join(item.casefold().split())
+            result.setdefault(key, []).append(number)
+        return result
+
+    actual = positions(action["text"] for action in source["actions"])
+    warnings = []
+    for rows in actual.values():
+        if len(rows) > 1:
+            warnings.append(f"Repeated action text at positions {rows}.")
+    if "expected_actions" not in proposal:
+        if actual or source["origin"]["kind"] in {"meeting", "recording"}:
+            warnings.append("Action coverage unchecked. Compare the full authorized source with the actions.")
+    else:
+        expected = positions(proposal["expected_actions"])
+        for key, rows in expected.items():
+            if len(rows) > 1:
+                warnings.append(f"Repeated checklist text at positions {rows}.")
+            if key not in actual:
+                warnings.append(f"Checklist item {rows[0]} has no matching action.")
+        for key, rows in actual.items():
+            if key not in expected:
+                warnings.append(f"Action {rows[0]} is absent from the checklist.")
+    return warnings
+
+
 def _add(args, store, head, workspace, selection):
     proposal = _proposal(args)
     capture = workspace.prepare(proposal)
@@ -87,8 +117,10 @@ def _add(args, store, head, workspace, selection):
         changes = sorted(
             path for path, body in capture.files.items() if workspace.files.get(path) != body
         )
+        action_warnings = _action_review(proposal, source)
         preview = {
             "status": "ready",
+            "action_warnings": action_warnings,
             "apply_token": apply_token,
             "changed_paths": changes,
             **result,
@@ -99,6 +131,7 @@ def _add(args, store, head, workspace, selection):
             [
                 f"Ready to save {source['note']}",
                 *(f"  {path}" for path in changes),
+                *(f"Review: {warning}" for warning in action_warnings),
                 f"Run the same command with --apply {apply_token} to save.",
             ],
         )

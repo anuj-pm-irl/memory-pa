@@ -59,6 +59,53 @@ class CLITests(unittest.TestCase):
             )
         )
 
+    def test_meeting_action_coverage_and_replay(self):
+        self.call("init")
+        tasks = ["Build a catalog of 10–15 cases", "Prepare two tailored examples",
+                 "Brief Jo", "Arrange a three-way session"]
+        draft = dict(
+            format_version=1, topic="catalog", title="Planning", source={"kind": "meeting"},
+            text=("We agreed to build a catalog of 10–15 cases. Maybe shortlist leads in January. "
+                  "December 28/29 is a separate trip. Bring two examples. Mira will brief Jo. "
+                  "Arrange a three-way session later this week, time to be decided."),
+            expected_actions=tasks, actions=[{"text": task} for task in tasks[1:]],
+        )
+        draft["actions"][1]["owner"] = "Mira"
+        partial = self.preview(draft)
+        self.assertEqual(partial["status"], "ready")
+        self.assertEqual(partial["action_warnings"], ["Checklist item 1 has no matching action."])
+        draft["actions"].insert(0, {"text": tasks[0]})
+        ready = self.preview(draft)
+        self.assertEqual(ready["action_warnings"], [])
+        changed = dict(draft, expected_actions=[])
+        self.assertEqual(self.apply(changed, ready, status=3)["status"], "conflict")
+        self.assertEqual(self.apply(draft, ready)["status"], "saved")
+        self.assertEqual(self.preview(draft)["status"], "duplicate")
+        workspace = Workspace(LocalStorage(self.store).read().files)
+        source = workspace.sources[ready["source_id"]]
+        self.assertNotIn("expected_actions", source)
+        self.assertEqual([a["owner"] for a in source["actions"]], [None, None, "Mira", None])
+        self.assertTrue(all(a["due"] is None for a in source["actions"]))
+        self.assertEqual(len(workspace.actions), 4)
+        summary = workspace.files["topics/catalog/_summary.md"].decode()
+        for task in tasks:
+            self.assertEqual(summary.count(task), 1)
+
+    def test_brainstorm_and_repeated_actions(self):
+        self.call("init")
+        idea = dict(format_version=1, topic="ideas", title="Ideas", source={"kind": "meeting"},
+                    text="Maybe build a catalog someday.")
+        self.assertIn("unchecked", self.preview(idea)["action_warnings"][0])
+        idea["expected_actions"] = []
+        extra = dict(idea, actions=[{"text": "Build catalog"}, {"text": "build  CATALOG"}])
+        warnings = self.preview(extra)["action_warnings"]
+        self.assertTrue(any("Repeated action" in warning for warning in warnings))
+        self.assertTrue(any("absent" in warning for warning in warnings))
+        preview = self.preview(idea)
+        self.assertEqual(preview["action_warnings"], [])
+        self.assertEqual(self.apply(idea, preview)["status"], "saved")
+        self.assertFalse(Workspace(LocalStorage(self.store).read().files).actions)
+
     def test_demo_uses_fictional_workspace(self):
         output = self.call("demo")
         self.assertIn("Stark Archive", output)
