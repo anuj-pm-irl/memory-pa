@@ -1,0 +1,2 @@
+# Demo notes and their source hashes depend on LF line endings.
+/examples/workspace/** text eol=lf

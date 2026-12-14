@@ -70,7 +70,7 @@ Update the CLI, then run `memory-pa upgrade` to check your existing store and `m
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/install), then run these in Terminal or PowerShell.
 
 ```sh
-uv tool install --python 3.11 "git+https://github.com/anuj-pm-irl/memory-pa.git@v0.1.5"
+uv tool install --python 3.11 "git+https://github.com/anuj-pm-irl/memory-pa.git@v0.1.6"
 memory-pa demo
 memory-pa --store "~/Memory PA" init --remember
 ```
