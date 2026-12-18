@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Ember · Memory atlas</title>
+  <style>__INLINE_board.css__
+__INLINE_live.css__</style>
+</head>
+<body>
+  <svg class="symbol-sheet" aria-hidden="true"><defs id="symbols"></defs></svg>
+  <header class="topbar">
+    <div class="brand-lockup">
+      <svg class="brand-mark" aria-hidden="true" viewBox="0 0 80 80"><use href="#art-ember"/></svg>
+      <span class="wordmark">Ember</span>
+      <span class="brand-divider"></span>
+      <span class="product">Memory atlas</span>
+    </div>
+    <div class="header-tools">
+      <button type="button" class="guide-toggle" id="guide-toggle" aria-controls="guide" aria-expanded="false">
+        <svg class="icon" aria-hidden="true"><use href="#ui-book"/></svg>Field guide
+      </button>
+      <div class="rank">
+        <svg class="icon" aria-hidden="true"><use href="#ui-spark"/></svg>
+        <span id="rank"></span><span id="xp"></span>
+      </div>
+    </div>
+  </header>
+  <main class="workspace" id="workspace">
+    <button class="scrim" id="guide-scrim" type="button" aria-label="Close field guide" hidden></button>
+    <aside class="guide" id="guide" aria-labelledby="guide-heading">
+      <div class="guide-head">
+        <h1 id="guide-heading">Field guide</h1>
+        <p class="archive-name" id="archive-name"></p>
+        <div id="archive-controls" hidden>
+          <label class="area-label" for="area">Map area</label>
+          <select id="area"></select>
+        </div>
+        <label class="search-box">
+          <svg class="icon" aria-hidden="true"><use href="#ui-search"/></svg>
+          <input id="search" type="search" placeholder="Search the archive" aria-label="Search the archive">
+          <kbd aria-hidden="true">/</kbd>
+        </label>
+        <div class="segmented" aria-label="Browse archive" role="group">
+          <button type="button" data-library="entities" aria-pressed="true">Entities <span></span></button>
+          <button type="button" data-library="memories" aria-pressed="false">Memories <span></span></button>
+        </div>
+      </div>
+      <div class="library-list" id="library-list"></div>
+      <details class="scope-note" id="coverage" hidden><summary>Archive coverage</summary><p id="coverage-text"></p></details>
+      <div class="exploration">
+        <div><svg class="icon" aria-hidden="true"><use href="#ui-compass"/></svg><strong>Exploration</strong><span id="progress"></span></div>
+        <div class="progress-track"><b id="bar"></b></div>
+      </div>
+    </aside>
+
+    <section class="map" id="map" aria-label="Memory map" tabindex="0" aria-describedby="map-help">
+      <p class="sr-only" id="map-help">Drag or scroll to pan. Use the arrow keys to move and the plus and minus keys to zoom. Select a marker for its facts or a trail for its shared memories.</p>
+      <div class="world" id="world">
+        <canvas id="terrain" aria-hidden="true"></canvas>
+        <svg id="edges" aria-hidden="true"></svg>
+      </div>
+      <div class="map-stamp">
+        <svg class="icon" aria-hidden="true"><use href="#ui-map"/></svg><span id="map-count"></span>
+      </div>
+      <div class="map-peek" id="map-peek" role="tooltip" hidden></div>
+      <div class="map-legend"><i></i>Shared memory</div>
+      <div class="map-tools" role="group" aria-label="Map controls">
+        <button id="minus" type="button" title="Zoom out" aria-label="Zoom out">−</button>
+        <span id="zoom"></span>
+        <button id="plus" type="button" title="Zoom in" aria-label="Zoom in">+</button>
+        <b></b>
+        <button id="fit" type="button" title="Fit the map" aria-label="Fit the map"><svg class="icon" aria-hidden="true"><use href="#ui-fit"/></svg></button>
+      </div>
+    </section>
+
+    <aside class="record" id="record" aria-label="Selected evidence" hidden>
+      <div class="imprint-panel" id="imprint-panel" aria-labelledby="imprint-panel-title" role="region" hidden>
+        <header class="imprint-panel-head">
+          <h2 id="imprint-panel-title"></h2>
+          <p id="imprint-panel-description"></p>
+          <button type="button" class="icon-button" id="imprint-panel-close" aria-label="Close panel" title="Close panel"><svg class="icon" aria-hidden="true"><use href="#ui-close"/></svg></button>
+        </header>
+        <div class="imprint-panel-body" id="imprint-panel-body"></div>
+      </div>
+      <div class="record-head" id="record-head"></div>
+      <div class="tabbar" id="record-tabs" role="group" aria-label="Entity details"></div>
+      <div class="record-body" id="record-body"></div>
+    </aside>
+    <nav class="imprint-rail" id="imprint-rail" aria-label="Imprint views" hidden></nav>
+  </main>
+
+  <dialog class="reader" id="reader" aria-labelledby="note-title">
+    <header class="reader-head">
+      <div class="reader-meta" id="note-meta"></div>
+      <button type="button" class="icon-button reader-close" id="reader-close" aria-label="Close memory" title="Close memory"><svg class="icon" aria-hidden="true"><use href="#ui-close"/></svg></button>
+      <h2 id="note-title" tabindex="-1"></h2>
+    </header>
+    <div class="tabbar reader-tabs" id="reader-tabs" role="group" aria-label="Memory views"></div>
+    <div class="reader-body" id="reader-body"></div>
+  </dialog>
+  <script type="application/json" id="data">__BOARD_DATA__</script>
+  <script>__INLINE_markers.js__</script>
+  <script>__INLINE_map.js__</script>
+  <script>__INLINE_reader.js__</script>
+  <script>__INLINE_guide.js__</script>
+  <script>__INLINE_imprint.js__</script>
+  <script>__INLINE_live.js__</script>
+</body>
+</html>

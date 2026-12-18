@@ -4,3 +4,4 @@ recursive-include docs/media *.gif *.png
 recursive-include examples/workspace *.json *.md
 recursive-include skills *.md
 recursive-include benchmarks/stark-archive *.md *.json *.py
+include tests/imprint_browser.cjs

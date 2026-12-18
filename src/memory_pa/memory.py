@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 from .errors import MemoryPAError, ReviewRequired
 from .files import check_tree, digest, json_bytes, parse_json
+from .imprint.install import MANAGED, bundle, installed
 from .records import (
     check_text,
     fingerprint,
@@ -29,6 +30,7 @@ def empty_workspace() -> dict[str, bytes]:
         "workspace.json": json_bytes({"format_version": 1, "workspace_id": uuid.uuid4().hex}),
         **navigation({}, {}),
         **GUIDES,
+        **bundle(),
     }
 
 
@@ -99,6 +101,8 @@ class Workspace:
             *(f"sources/{key}.json" for key in self.sources),
             *(f"entities/{key}.json" for key in self.entities),
         }
+        if installed(self.files):
+            expected_paths.update(MANAGED)
         if self.files.keys() - GUIDES.keys() != expected_paths:
             raise MemoryPAError("The workspace contains unrecognized files.")
 

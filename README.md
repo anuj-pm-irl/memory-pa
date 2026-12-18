@@ -37,6 +37,14 @@ Say **“Remember this”** and tell your assistant what to save. It will show y
 
 Already use a note taker? Say **“Help me connect Pocket and try one note.”** You can do the same with Granola or Plaud. [Note taker setup](docs/note-takers.md) · [Set up a routine](docs/note-takers.md#make-it-a-routine)
 
+## Open Imprint
+
+This development build includes [Imprint](docs/imprint.md), a private portal for your memory. Run `memory-pa imprint --demo` to try it with fictional data. With an initialized workspace, run `memory-pa imprint` to see your own notes.
+
+Read a source, follow a connection or confirm a task change. Imprint saves changes to the same workspace your agent reads. A running session picks up new revisions from your local folder, private Git branch or S3 store. Your note taker still needs an authorized importer.
+
+New workspaces include Imprint through `init`. For an existing workspace, [preview the upgrade](docs/imprint.md#upgrade-a-private-workspace). The published v0.1.6 commands below predate Imprint. To try this branch, follow [the development setup](CONTRIBUTING.md).
+
 ## How the memory map grows
 
 memory-pa keeps the original text and links each dated note to its decisions, tasks, and the people or projects it mentions.
@@ -62,7 +70,7 @@ After the update, check that you can still open my existing notes.
 Follow https://github.com/anuj-pm-irl/memory-pa/blob/main/docs/commands.md#update-memory-pa
 ```
 
-Update the CLI, then run `memory-pa upgrade` to check your existing store and `memory-pa upgrade --apply` to add its workspace instructions. The upgrade preserves your existing notes and workspace ID. [Update in Terminal](docs/commands.md#update-memory-pa)
+Update the CLI, then run `memory-pa upgrade --json` to review workspace instructions and any managed Imprint files. Apply the reviewed changes to the selected private workspace. The upgrade preserves your existing notes and workspace ID. [Update in Terminal](docs/commands.md#update-memory-pa)
 
 <details>
 <summary>Set up in Terminal</summary>

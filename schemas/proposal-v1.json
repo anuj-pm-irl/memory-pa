@@ -30,7 +30,7 @@
     "action_id": {"type": "string", "pattern": "^act-[a-f0-9]{32}$"},
     "entity_id": {"type": "string", "pattern": "^ent-[a-f0-9]{32}$"},
     "entity_kind": {"enum": ["person", "company", "project"]},
-    "action_status": {"enum": ["open", "done", "cancelled"]},
+    "action_status": {"enum": ["open", "waiting", "needs_review", "done", "cancelled"]},
     "origin": {
       "type": "object",
       "additionalProperties": false,

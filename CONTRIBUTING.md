@@ -9,6 +9,8 @@ python -m pip install -e '.[test]'
 python -m unittest discover -s tests -v
 ```
 
+Try the [Imprint portal](docs/imprint.md) with `memory-pa imprint --demo`. The optional browser test needs Node.js and Playwright with Chromium. Install these in an isolated tools directory and make the Playwright module available to Node, then run `node tests/imprint_browser.cjs` with the development `memory-pa` executable on PATH. It creates a disposable Git remote, cache and browser profile. No saved store is used.
+
 The test extra enables S3 tests using the AWS SDK and an emulator. To run the same tests against an AWS test prefix, set `MEMORY_PA_TEST_S3` to a private `s3://bucket/prefix` and use credentials that can read and write under it. Tests create unique subprefixes containing fictional data. The bucket owner controls their cleanup.
 
 Build and test both the wheel and source distribution before a release. Review the exact tracked tree, history, and release files using synthetic demo output. Check that personal workspaces and credentials live outside the code checkout.

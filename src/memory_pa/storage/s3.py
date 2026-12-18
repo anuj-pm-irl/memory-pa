@@ -7,7 +7,7 @@ import uuid
 from urllib.parse import unquote, urlsplit
 from zipfile import BadZipFile, ZipFile, ZipInfo
 
-from ..errors import Conflict, MemoryPAError, UncertainWrite
+from ..errors import Conflict, MemoryPAError, Unavailable, UncertainWrite
 from ..files import (
     MAX_TREE_BYTES,
     check_limits,
@@ -129,7 +129,7 @@ class S3Storage:
                 and getattr(exc, "response", {}).get("Error", {}).get("Code") != "NoSuchBucket"
             ):
                 return None, b""
-            raise MemoryPAError(
+            raise Unavailable(
                 "Could not read the S3 workspace head. Check access to the bucket and prefix."
             ) from exc
         if not etag:
@@ -146,6 +146,9 @@ class S3Storage:
         if digest(raw) != fingerprint:
             raise MemoryPAError("The S3 archive does not match its SHA-256 digest.")
         return raw
+
+    def tip(self) -> str | None:
+        return self._head()[0]
 
     def read(self) -> Revision:
         token, raw = self._head()

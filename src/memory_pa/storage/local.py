@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ..errors import Conflict, MemoryPAError, UncertainWrite
 from ..files import private_path, read_tree, write_tree
-from ..workspace_guide import GUIDES
+from ..workspace_guide import GUIDES, PRE_IMPRINT_GUIDE
 from . import Revision
 
 
@@ -19,10 +19,10 @@ class LocalStorage:
         self.database = self.root / "head.sqlite3"
         self.revisions = self.root / "revisions"
 
-    def read(self) -> Revision:
+    def tip(self) -> str | None:
         self._check_layout()
         if not self.database.exists():
-            return Revision(None, {})
+            return None
         try:
             with closing(
                 sqlite3.connect(self.database.as_uri() + "?mode=ro", uri=True)
@@ -31,12 +31,12 @@ class LocalStorage:
         except sqlite3.OperationalError as exc:
             # A first writer can have opened the database before creating its head.
             if str(exc) == "no such table: head":
-                return Revision(None, {})
+                return None
             raise MemoryPAError("Could not read the local memory head.") from exc
         except sqlite3.Error as exc:
             raise MemoryPAError("Could not read the local memory head.") from exc
         if not row:
-            return Revision(None, {})
+            return None
         token = row[0]
         if (
             not isinstance(token, str)
@@ -44,7 +44,11 @@ class LocalStorage:
             or any(character not in "0123456789abcdef" for character in token)
         ):
             raise MemoryPAError("Invalid local revision token.")
-        return Revision(token, read_tree(self.revisions / token))
+        return token
+
+    def read(self) -> Revision:
+        token = self.tip()
+        return Revision(token, read_tree(self.revisions / token) if token else {})
 
     def publish(self, expected, files) -> str:
         self._check_layout()
@@ -85,7 +89,17 @@ class LocalStorage:
     def _install_guides(self, stage: Path, files) -> None:
         for name in GUIDES.keys() & files.keys():
             target = self.root / name
-            if not target.exists() and not target.is_symlink():
+            if (
+                name == "AGENTS.md"
+                and files[name] == GUIDES[name]
+                and target.is_file()
+                and not target.is_symlink()
+                and target.read_bytes() == PRE_IMPRINT_GUIDE
+            ):
+                source = stage / name
+                source.write_bytes(files[name])
+                source.replace(target)
+            elif not target.exists() and not target.is_symlink():
                 source = stage / name
                 source.write_bytes(files[name])
                 try:

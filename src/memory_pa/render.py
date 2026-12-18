@@ -62,7 +62,7 @@ def navigation(sources, actions) -> dict[str, bytes]:
         groups[source["topic"]].append(source)
     open_actions = defaultdict(list)
     for action, source in actions.values():
-        if action["status"] == "open":
+        if action["status"] in {"open", "waiting", "needs_review"}:
             open_actions[source["topic"]].append((action, source))
     pages = {}
     index = ["# Memory index", ""]
@@ -76,7 +76,9 @@ def navigation(sources, actions) -> dict[str, bytes]:
             if item["summary"]
         ][:5]
         tasks = [
-            f"- [ ] {inline(action_text(action))} · {_source_link(source, '#action-items')} · `{action['id']}`"
+            "- [ ] "
+            + {"waiting": "Waiting · ", "needs_review": "Needs review · "}.get(action["status"], "")
+            + f"{inline(action_text(action))} · {_source_link(source, '#action-items')} · `{action['id']}`"
             for action, source in sorted(
                 open_actions[topic],
                 key=lambda item: (item[0]["due"] or "9999-12-31", item[0]["id"]),

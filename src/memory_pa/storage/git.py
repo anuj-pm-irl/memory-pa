@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import io
 import os
 import re
@@ -10,7 +11,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
-from ..errors import Conflict, MemoryPAError, UncertainWrite
+from ..errors import Conflict, MemoryPAError, Unavailable, UncertainWrite
 from ..files import check_limits, check_path, check_tree, is_public_repo, private_path
 from . import Revision
 
@@ -104,7 +105,7 @@ class GitStorage:
                         self._check_remote(url)
                 yield run
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-                raise MemoryPAError(
+                raise Unavailable(
                     "Git operation failed. Check the branch, repository access, and Git credentials."
                 ) from exc
 
@@ -116,6 +117,10 @@ class GitStorage:
         if len(raw) != 2 or raw[1] != self.ref or not re.fullmatch(r"[a-f0-9]{40}", raw[0]):
             raise MemoryPAError("Expected a single Git branch with SHA-1 object IDs.")
         return raw[0]
+
+    def tip(self) -> str | None:
+        with self._repo() as run:
+            return self._remote_tip(run)
 
     def read(self) -> Revision:
         with self._repo() as run:
@@ -154,15 +159,27 @@ class GitStorage:
             if self._remote_tip(run) != expected:
                 raise Conflict("The Git branch changed. Preview the note again.")
             parents = []
+            previous = {}
             if expected:
                 run("fetch", "--quiet", "--no-tags", "--depth=1", "origin", self.ref)
                 fetched = run("rev-parse", "FETCH_HEAD").stdout.decode("ascii").strip()
                 if fetched != expected:
                     raise Conflict("The Git branch changed. Preview the note again.")
                 parents = ["-p", expected]
+                # Reuse blobs already in the fetched parent. A task edit should
+                # start Git processes only for new or changed files.
+                for entry in run("ls-tree", "-r", "-z", expected).stdout.split(b"\0")[:-1]:
+                    attr, name = entry.split(b"\t", 1)
+                    previous[name.decode("utf-8")] = attr.split()[-1]
             index_entries = []
             for path, body in sorted(files.items()):
-                oid = run("hash-object", "-w", "--stdin", data=body).stdout.strip()
+                oid = previous.get(path)
+                if oid:
+                    blob = b"blob " + str(len(body)).encode("ascii") + b"\0" + body
+                    if hashlib.sha1(blob, usedforsecurity=False).hexdigest().encode("ascii") != oid:
+                        oid = None
+                if not oid:
+                    oid = run("hash-object", "-w", "--stdin", data=body).stdout.strip()
                 index_entries.append(b"100644 " + oid + b"\t" + path.encode("ascii") + b"\0")
             run("update-index", "-z", "--index-info", data=b"".join(index_entries))
             tree = run("write-tree").stdout.decode("ascii").strip()

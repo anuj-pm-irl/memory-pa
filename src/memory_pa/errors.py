@@ -16,3 +16,7 @@ class ReviewRequired(MemoryPAError):
 
 class UncertainWrite(MemoryPAError):
     status = "uncertain_write"
+
+
+class Unavailable(MemoryPAError):
+    """The provider could not be reached. A previously validated cache may be used."""

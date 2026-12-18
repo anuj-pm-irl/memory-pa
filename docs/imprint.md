@@ -1,0 +1,105 @@
+# Imprint
+
+Imprint opens your selected memory-pa workspace as a map, a reading view and a task list. It runs on your computer. The public package supplies the app, and your chosen store holds your notes and current task state.
+
+## Try the demo
+
+With an Imprint-enabled build installed, run `memory-pa imprint --demo`. This opens the fictional archive in a temporary read-only workspace without using saved store settings or credentials. Try **People → Happy Hogan → Facts**, then open a cited note. Stop the demo with Ctrl+C.
+
+## Open your own memory
+
+For a new workspace, follow [storage setup](storage.md). The `init` command installs the app alongside the workspace guidance. For an existing store, [preview the upgrade](#upgrade-a-private-workspace) first.
+
+Run these commands in the same environment as the agent that saves your notes.
+
+```sh
+memory-pa config --json
+memory-pa validate --json
+memory-pa imprint
+```
+
+Check the destination, branch and workspace ID. If using explicit settings, put the same flags before each command, as in `memory-pa --store git+ssh://git@example.org/team/notes.git --git-branch review imprint --read-only`.
+
+The browser opens through a private launcher on this device. `--no-browser` prints its path. Keep the terminal running while using the portal. Ctrl+C stops a foreground session. To use an existing session, run `memory-pa imprint` again.
+
+- **Today** shows a briefing, open tasks and possible commitments to review.
+- **Latest** lets you read summaries or switch to the feed. Open a note for decisions, facts, current tasks, actions as recorded and saved source text.
+- **People** and **Projects** show evidence and links. A shared note means co-occurrence. Check the recorded context before assuming a relationship.
+- **To-dos** supports task status changes, reopening and undo. Confirm each change. Undo records another update and retains history.
+- **Capture** or **Command/Ctrl+K** saves a task or a plain note to a topic. Agents can add more structured proposals through [the normal capture workflow](commands.md#work-with-an-agent-or-script).
+- **Map** supports pan, zoom, hover and selection. Use **Topics** for an overview. A note without a supported connection stays accessible.
+- The **sync indicator** opens current status, coverage, recent changes and pending edits. A backend can show counts of excluded records without sending their contents to the browser.
+
+Read-only sessions disable workspace edits, queue publication and dismissal. Stars, discovery progress and reading position stay on this computer. Changing a task never sends messages, edits an external recording or executes the task itself.
+
+## How a change arrives
+
+| Source | What triggers a refresh |
+| --- | --- |
+| Local memory-pa folder | Its committed head changes. The default check interval is one second. |
+| Private Git | A commit reaches the selected remote branch. Local uncommitted edits are invisible. The default check interval is 20 seconds. |
+| Private S3 | The workspace head changes. The default check interval is 20 seconds. |
+| Note taker, email, chat or another agent | Your authorized importer or agent saves a validated record into the same store. Imprint then follows that store's rules. |
+| Installed adapter | Its revision probe changes, or a full read runs when it has no probe. |
+
+A local CLI save also signals a running session that shares its cache. An idle browser checks the local service about every 1.5 seconds. Network and validation time add to these intervals. Use **Sync now** to check immediately. The app has no independent inbox subscriptions, recording credentials or provider schedules.
+
+An unchanged revision requires only a head check after initial validation. A new revision is read and validated as a whole. The local index updates changed records and drops removed ones. A tab one revision behind receives the changes and ordering. Older tabs receive a fresh copy. The portal keeps the camera position, filters and capture draft in the current tab.
+
+Each device has its own index and runs its own session. Two computers pointed at the same private store see published changes through that store. The server listens on the loopback interface only. It does not expose a site for a phone or other devices to access over the network.
+
+## How an edit is saved
+
+The portal validates the requested action and the revision you saw. In a standard workspace a status change appends a source record with the same action ID and a link to the previous source. The topic summary and action history are saved together through the store's conditional write. The app checks the returned revision and the recorded operation before reporting success. Original source text remains unchanged.
+
+| What you see | What to do |
+| --- | --- |
+| Offline | Browse the last validated copy. Confirm **Queue edit** to store a request locally. Reconnection applies it only if its base revision still matches. |
+| Disconnected | The local browser session is unreachable. Reopen the portal. New edits require the local service. |
+| Changed elsewhere | Review the current task, dismiss the old request and submit a new edit if still needed. |
+| Save unconfirmed | Inspect the store and task history before dismissing. A possibly committed operation is never automatically replayed. |
+| Check store | Verify the workspace identity, validation result, version and source permissions. A blocked workspace requires fresh validation. |
+
+Discarding a queued request removes that request from this device. It cannot reverse a committed change. The local queue survives a restart and an index rebuild. A normal sync can send queued changes. Use `--read-only` to inspect without publishing.
+
+## Optional background session
+
+```sh
+memory-pa service start
+memory-pa service status
+memory-pa imprint
+memory-pa sync --status --json
+memory-pa service stop
+```
+
+This starts a local process for the selected store. There is no login item or automatic restart. Use `--interval 30` on startup to change the provider check interval. Stop the existing service before changing its port, mode or interval. Git and S3 checks use your normal local credentials and can incur provider requests.
+
+`memory-pa sync --status` reads cached information only. `memory-pa sync` checks the provider once. `memory-pa sync --rebuild --read-only` validates and recreates the indexed records while keeping device preferences and pending requests. Stop the service before maintenance.
+
+## Upgrade a private workspace
+
+1. Check the current store, branch, version and workspace ID. Resolve pending edits, stop the service and make a private backup using the working version. If testing on Git, use a branch created from the intended workspace revision. An empty branch creates a separate workspace.
+2. Install the chosen Imprint-enabled build on each runner using the same storage extras. The v0.1.6 release cannot read the new bundle. See [update instructions](commands.md#update-memory-pa).
+3. Run `memory-pa upgrade --json` and review its file list and revision. For the standard store, the managed files are `imprint/app.html`, `imprint/manifest.json` and `imprint/readme.md`. The upgrade can add missing guidance or update the exact previous stock guide. User-authored guidance is preserved.
+4. After approval, run `memory-pa upgrade --apply --if-revision REVISION --json` with the preview revision. A Git upgrade writes one commit to the selected branch when changes are needed. If the store changed, repeat the preview.
+5. Check `memory-pa validate --json` for the same workspace ID. Repeat the preview to confirm it reports `current`. Run `memory-pa sync --rebuild --read-only`, then reopen Imprint. Pull the updated branch into any agent checkouts.
+
+An incomplete or modified bundle requires review. The CLI rejects a downgrade to an older bundle. Restore a pre-upgrade backup into a separate destination if you need the previous reader. Keep later edits available for reconciliation.
+
+## Private files and trust
+
+The versioned app template contains no workspace records. Opening it directly shows launch instructions. The service runs code from the installed package and checks the workspace manifest. The manifest detects file changes. Its digests cannot establish who authored a file. Install code and adapters only from sources you trust.
+
+The default cache under `~/.memory-pa/imprint` is separated by store, branch and profile. Set `MEMORY_PA_CACHE` to choose another private directory. The index contains readable note text, pending changes, preferences and counts. The launcher and service control file grant session access. Keep them outside shared folders and Git. Stop the service, account for unsent edits and remove the matching local cache when retiring a device.
+
+An exported [standalone board](commands.md#explore-a-memory-board) contains private snapshot data. It cannot refresh the workspace or write back changes.
+
+## Integrate another source
+
+For a new input, prefer a normal [proposal](format.md#proposals) with stable provider, account and record IDs. The importer controls authorization, privacy review, deduplication and when to fetch. Keep unsupported or ambiguous evidence out of the published view.
+
+A store that uses the standard format can implement the [storage adapter](storage.md) interface. An optional `tip()` returns the current revision cheaply. Without it Imprint reads on every check.
+
+A workspace with an existing schema can install a separate Python package registered under the `memory_pa.imprint_backends` entry point group. The entry point name is a distinct URL scheme. It receives the selected store, branch and profile. The built-in schemes are reserved. The portal never installs an adapter out of a data repository.
+
+Implement the [backend protocol](../src/memory_pa/imprint/backend.py). Return a validated projection with stable workspace and document IDs, a revision that changes with the view, approved source links and the supported capture types. Apply changes conditionally against that revision, verify the affected records and return the written revision. Raise `Conflict` on a concurrent change, `Unavailable` on a temporary read failure and `UncertainWrite` when a commit might have succeeded. Optional hooks include `verify(view, command)`, `validate()` and `upgrade(apply=..., if_revision=...)`. A private adapter owns its format, workflow checks and privacy policy.

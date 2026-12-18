@@ -126,6 +126,47 @@ class CLITests(unittest.TestCase):
         self.assertFalse(self.store.exists())
         self.assertFalse(self.settings.exists())
 
+    def test_board_preserves_evidence_and_literal_source_text(self):
+        self.call("init")
+        proposal = example()
+        proposal["text"] += "\r\n\t</script> & fictional <lantern> 🏮\n"
+        saved = self.apply(proposal, self.preview(proposal))
+        before = LocalStorage(self.store).read()
+        workspace = Workspace(before.files)
+        path = self.tmp / "board.html"
+        result = json.loads(self.call("board", "--output", str(path), "--json"))
+        self.assertEqual(Path(result["path"]), path)
+        page = path.read_text(encoding="utf-8")
+        _, marker, after = page.partition('<script type="application/json" id="data">')
+        self.assertTrue(marker)
+        snapshot = json.loads(after.split("</script>", 1)[0])
+
+        source = workspace.sources[saved["source_id"]]
+        (note,) = snapshot["notes"]
+        for key in ("id", "summary", "actions", "decisions", "note", "origin", "entities"):
+            self.assertEqual(note[key], source[key])
+        self.assertEqual(note["text"], proposal["text"])
+        self.assertEqual({e["id"]: e for e in snapshot["entities"]}, workspace.entities)
+        (action,) = note["actions"]
+        self.assertEqual(snapshot["action_heads"][action["id"]], source["id"])
+        self.assertEqual(LocalStorage(self.store).read(), before)
+        self.call("board", "--output", str(path), status=1)
+        self.assertEqual(path.read_text(encoding="utf-8"), page)
+
+    def test_board_renders_reviewed_snapshot_without_a_workspace(self):
+        snapshot = self.tmp / "snapshot.json"
+        output = self.tmp / "snapshot.html"
+        data = {
+            "notes": [],
+            "entities": [],
+            "action_heads": {},
+            "archive": {"revision": "fictional-revision"},
+        }
+        snapshot.write_text(json.dumps(data), encoding="utf-8")
+        self.call("board", "--snapshot", str(snapshot), "--output", str(output))
+        self.assertIn('"revision":"fictional-revision"', output.read_text(encoding="utf-8"))
+        self.assertFalse(self.store.exists())
+
     def test_upgrade_adds_repo_guidance_to_existing_workspace(self):
         store = LocalStorage(self.store)
         legacy = {path: data for path, data in empty_workspace().items() if path not in GUIDES}

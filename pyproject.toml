@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "memory-pa"
-version = "0.1.6"
+version = "0.2.0.dev0"
 description = "A personal memory workspace any agent can write to."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["jsonschema>=4.23,<5", "referencing>=0.35,<1"]
+dependencies = ["jsonschema>=4.23,<5", "referencing>=0.35,<1", "packaging>=23"]
 
 [project.optional-dependencies]
 s3 = ["boto3>=1.37,<2"]
@@ -20,7 +20,8 @@ test = ["moto[s3]>=5.1,<6", "boto3>=1.37,<2"]
 memory-pa = "memory_pa.cli:main"
 
 [tool.setuptools]
-packages = ["memory_pa", "memory_pa.storage", "memory_pa.schemas", "memory_pa.examples"]
+include-package-data = false
+packages = ["memory_pa", "memory_pa.atlas", "memory_pa.imprint", "memory_pa.storage", "memory_pa.schemas", "memory_pa.examples"]
 package-dir = {"" = "src", "memory_pa.schemas" = "schemas", "memory_pa.examples" = "examples"}
 
 [tool.setuptools.package-data]
@@ -33,3 +34,5 @@ package-dir = {"" = "src", "memory_pa.schemas" = "schemas", "memory_pa.examples"
     "workspace/entities/*.json",
     "workspace/topics/*/*.md",
 ]
+"memory_pa" = ["board.html"]
+"memory_pa.atlas" = ["*.css", "*.js"]

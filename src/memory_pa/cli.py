@@ -10,15 +10,21 @@ from importlib.resources import files
 from pathlib import Path
 
 from . import providers
+from .board import write_board, write_snapshot_board
 from .errors import Conflict, MemoryPAError, ReviewRequired, UncertainWrite
 from .files import (
     MAX_FILE_BYTES,
+    MAX_TREE_BYTES,
     digest,
     export_tree,
     json_bytes,
     parse_json,
     read_tree,
 )
+from .imprint import commands as imprint
+from .imprint.backend import extension
+from .imprint.index import notify
+from .imprint.install import MANIFEST, bundle, with_imprint
 from .memory import MAX_SOURCE_BYTES, Workspace, empty_workspace
 from .settings import remember, select_store, settings_data
 from .storage import open_storage
@@ -139,6 +145,7 @@ def _add(args, store, head, workspace, selection):
     if args.apply != apply_token:
         raise Conflict("The workspace, destination, or proposal changed. Preview the note again.")
     result["revision"] = store.publish(head.token, capture.files)
+    notify(selection)
     _output(args, {"status": "saved", **result}, [f"Saved {source['note']}."])
 
 
@@ -150,17 +157,23 @@ def _init(args, store, head, selection):
     seed = read_tree(Path(args.seed).expanduser().resolve()) if args.seed else None
     if head.token is not None:
         workspace = Workspace(head.files)
-        if seed is not None and {**GUIDES, **seed} != {**GUIDES, **head.files}:
+        if seed is not None and with_imprint(with_guides(seed)) != {**GUIDES, **head.files}:
             raise Conflict(
                 "That destination already holds a workspace. Choose an empty destination to import."
             )
         result = {"status": "exists", "workspace_id": workspace.id, "revision": head.token}
     else:
-        content = with_guides(seed) if seed is not None else empty_workspace()
+        content = with_imprint(with_guides(seed)) if seed is not None else empty_workspace()
         workspace = Workspace(content)
         revision = store.publish(None, content)
         result = {"status": "created", "workspace_id": workspace.id, "revision": revision}
-    lines = ["Your workspace is ready."]
+    current = workspace.files.get(MANIFEST) == bundle()[MANIFEST]
+    lines = [
+        "Your workspace is ready.",
+        "Use the same store with memory-pa imprint to open the portal."
+        if current
+        else "Preview memory-pa upgrade --json to add the current Imprint portal.",
+    ]
     if defaults is not None:
         remember(defaults)
         result["default_saved"] = True
@@ -182,8 +195,11 @@ def _demo(args):
     replay_date = date(2032, 6, 19)
     # The replay takes place before the note that records completion.
     hits = [
-        hit for hit in workspace.search("menu cards", 12)
-        if hit["section"] == "action-items" and hit["date"] and hit["date"] <= replay_date.isoformat()
+        hit
+        for hit in workspace.search("menu cards", 12)
+        if hit["section"] == "action-items"
+        and hit["date"]
+        and hit["date"] <= replay_date.isoformat()
     ]
     note = hits[0]["note"]
     evidence = workspace.show(note, "source-text").decode("utf-8")
@@ -221,7 +237,31 @@ def _demo(args):
     )
 
 
+def _board(args, workspace):
+    path = write_board(workspace, args.output, args.demo)
+    _output(args, {"path": str(path)}, [str(path)])
+
+
 def _dispatch(args):
+    if args.command == "imprint" and args.demo:
+        demo = dict(_demo_files(files("memory_pa.examples").joinpath("workspace")))
+        imprint.demo(args, with_imprint(demo), _output)
+        return
+    if args.command == "board" and args.snapshot:
+        snapshot = parse_json(_read(args.snapshot, MAX_TREE_BYTES), "the private memory snapshot")
+        if (
+            not isinstance(snapshot, dict)
+            or not {"notes", "entities", "action_heads"} <= snapshot.keys()
+        ):
+            raise MemoryPAError("Expected a memory snapshot with notes, entities and action heads.")
+        path = write_snapshot_board(snapshot, args.output)
+        _output(args, {"path": str(path)}, [str(path)])
+        return
+    if args.command == "board" and args.demo:
+        _board(
+            args, Workspace(dict(_demo_files(files("memory_pa.examples").joinpath("workspace"))))
+        )
+        return
     if args.command == "demo":
         _demo(args)
         return
@@ -276,10 +316,32 @@ def _dispatch(args):
         print(json_bytes(result).decode("utf-8"), end="")
         return
     selection = select_store(args.store, args.git_branch, args.aws_profile)
+    if args.command in {"imprint", "sync", "service"}:
+        imprint.run(args, selection, _output)
+        return
     if args.command == "config":
         config = selection.describe()
         _output(args, config, [f"Memory store ({config['source']}) · {config['store']}"])
         return
+    if args.command in {"upgrade", "validate"}:
+        custom = extension(selection)
+        if custom is not None:
+            operation = getattr(custom, args.command, None)
+            if not operation:
+                raise MemoryPAError(
+                    "This backend manages its own workspace validation and upgrades."
+                )
+            if args.command == "upgrade":
+                options = {"apply": args.apply}
+                if args.if_revision is not None:
+                    options["if_revision"] = args.if_revision
+                result = operation(**options)
+            else:
+                result = operation()
+            if result["status"] == "upgraded":
+                notify(selection)
+            _output(args, result, [result["status"], *result.get("files", [])])
+            return
     store = open_storage(selection.store, selection.git_branch, aws_profile=selection.aws_profile)
     head = store.read()
     if args.command == "init":
@@ -288,10 +350,14 @@ def _dispatch(args):
     if head.token is None:
         raise MemoryPAError("Run memory-pa init to create a workspace first.")
     workspace = Workspace(head.files)
-    if args.command == "add":
+    if args.command == "board":
+        _board(args, workspace)
+    elif args.command == "add":
         _add(args, store, head, workspace, selection)
     elif args.command == "upgrade":
-        upgraded = with_guides(head.files)
+        if args.if_revision is not None and head.token != args.if_revision:
+            raise Conflict("The workspace changed since the preview. Review the upgrade again.")
+        upgraded = with_imprint(with_guides(head.files, upgrading=True))
         changes = sorted(name for name in upgraded if upgraded[name] != head.files.get(name))
         revision = head.token
         status = "ready" if changes else "current"
@@ -299,6 +365,7 @@ def _dispatch(args):
             if changes:
                 Workspace(upgraded)
                 revision = store.publish(head.token, upgraded)
+                notify(selection)
                 status = "upgraded"
             elif isinstance(store, LocalStorage):
                 store.ensure_guides(upgraded)
@@ -310,11 +377,13 @@ def _dispatch(args):
                 "revision": revision,
                 "files": changes,
             },
-            [{
-                "ready": "Workspace guidance is available. Run upgrade --apply to install it.",
-                "current": "Workspace guidance is current.",
-                "upgraded": "Installed workspace guidance.",
-            }[status]],
+            [
+                {
+                    "ready": "Workspace guidance or Imprint updates available. Run upgrade --apply to install it.",
+                    "current": "Workspace guidance and Imprint are current.",
+                    "upgraded": "Installed workspace guidance and Imprint.",
+                }[status]
+            ],
         )
     elif args.command == "search":
         if not 1 <= args.limit <= 100:
@@ -367,6 +436,12 @@ def parser():
         sub.add_argument("--json", action="store_true", help="return JSON")
         return sub
 
+    imprint.register(command)
+    board = command("board", "create an interactive HTML memory board")
+    board_input = board.add_mutually_exclusive_group()
+    board_input.add_argument("--demo", action="store_true", help="use the fictional archive")
+    board_input.add_argument("--snapshot", metavar="FILE", help="use a private atlas snapshot")
+    board.add_argument("--output", required=True, metavar="NEW_HTML_FILE")
     command("demo", "explore the fictional Avengers archive")
     command("schema", "print an installed v1 schema").add_argument(
         "kind", choices=("proposal", "workspace")
@@ -394,8 +469,11 @@ def parser():
     show.add_argument("selector", help="workspace-relative path, source ID, or entity ID")
     show.add_argument("--section", choices=SECTIONS)
     command("validate", "check the format and links of the current workspace")
-    upgrade = command("upgrade", "check or upgrade the existing workspace guidance")
-    upgrade.add_argument("--apply", action="store_true", help="install the current guides")
+    upgrade = command("upgrade", "check or upgrade the workspace guidance and Imprint")
+    upgrade.add_argument("--if-revision", help="require the revision returned by the preview")
+    upgrade.add_argument(
+        "--apply", action="store_true", help="install the current guides and Imprint"
+    )
     export = command("export", "copy the current workspace into a new directory")
     export.add_argument("directory")
     connector = command("connect", "set up or check a note taker connection")

@@ -41,13 +41,31 @@ Use a runner with memory-pa and authorized store access to save. This workflow
 uses the user's authorization for the selected destination.
 """
 
+PRE_IMPRINT_GUIDE = AGENT_GUIDE
+AGENT_GUIDE += b"""
+## Imprint
+
+Use the same store, profile and branch as the CLI. Verify the workspace ID and
+open `memory-pa imprint` on the user's computer. Use `memory-pa sync --status`
+to check the private local index and pending edits. Only the installed runtime
+serves the portal. Keep its launcher and local cache private. A task checkmark
+records a status change and never sends a message or authorizes another action.
+Preview `memory-pa upgrade --json` before changing the managed Imprint bundle.
+"""
+
 CLAUDE_GUIDE = b"# Personal memory workspace\n\n@AGENTS.md\n"
 GUIDES = {"AGENTS.md": AGENT_GUIDE, "CLAUDE.md": CLAUDE_GUIDE}
 
 
-def with_guides(files):
+def with_guides(files, *, upgrading=False):
     """Install the current guides while preserving user-authored files."""
+    result = dict(files)
+    if result.get("AGENTS.md") == PRE_IMPRINT_GUIDE:
+        result["AGENTS.md"] = AGENT_GUIDE
     for name, guide in GUIDES.items():
-        if name in files and files[name] != guide:
+        if name in result and result[name] != guide:
+            if upgrading:
+                continue
             raise MemoryPAError(f"Review the existing {name} before upgrading workspace guidance.")
-    return {**files, **GUIDES}
+        result[name] = guide
+    return result

@@ -1,0 +1,501 @@
+const imprintViews = {
+  latest: {name: "Latest", icon: "calendar"},
+  todos: {name: "To-dos", icon: "task", description: "Open when recorded. Your stars and checkmarks stay in this browser."},
+  people: {name: "People", icon: "people", description: "Recent conversations"},
+  projects: {name: "Projects", icon: "projects", description: "Recent project activity"},
+};
+
+function imprintDate(date) {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+const viewState = Object.fromEntries(Object.keys(imprintViews).map(view =>
+  [view, {search:"", filter:"", topic:"", scroll:0}]));
+const localKey = "imprint.triage." + (snapshot.live?.workspace || snapshot.archive?.url?.split("/tree/")[0] || "offline");
+let triage = snapshot.live?.preferences || {};
+if (!snapshot.live) {
+  try { triage = JSON.parse(localStorage.getItem(localKey) || "{}") || {}; } catch {}
+}
+function saveTriage(key, value) {
+  if (value) triage[key] = value;
+  else delete triage[key];
+  if (snapshot.live) {
+    live.remember(key,value||null);
+    return;
+  }
+  try { localStorage.setItem(localKey, JSON.stringify(triage)); }
+  catch { $("imprint-panel-description").textContent = "Changes last until this window closes."; }
+}
+function taskKey(note,action) {
+  let hash=2166136261;
+  for (const ch of action.text) hash=Math.imul(hash ^ ch.codePointAt(0),16777619);
+  return [note.id,action.id,hash].join("/");
+}
+function activityDate(date) {
+  return dateLabel(date);
+}
+function sectionLabel(list, text) {
+  list.append(element("h3","feed-date",text));
+}
+function activityRow(title, meta, preview, action) {
+  const button=actionButton("",action,"activity-row");
+  const copy=element("span","activity-copy");
+  if (meta) copy.append(element("span","activity-meta",meta));
+  copy.append(element("strong","",title));
+  if (preview) copy.append(element("span","activity-preview",preview));
+  button.append(copy,AtlasArt.icon("chevron"));
+  return button;
+}
+function openPanelNote(note, action) {
+  if (area && note.topic !== area) {
+    const view=imprintView;
+    loadArea("");
+    showImprintView(view);
+  }
+  openMemory(note);
+  if (action) {
+    const row=$("reader-body").querySelectorAll(".action")[note.actions.indexOf(action)];
+    if (row) {
+      row.classList.add("task-target");
+      row.scrollIntoView({block:"center"});
+    }
+  }
+}
+function topicFilter(container, state, update) {
+  const select=element("select","feed-topic");
+  select.setAttribute("aria-label","Filter by topic");
+  select.add(new Option("All topics",""));
+  for (const topic of [...new Set(allMemories.map(n=>n.topic))].sort()) {
+    select.add(new Option(topicLabel(topic),topic));
+  }
+  select.value=state.topic;
+  select.onchange=()=>{state.topic=select.value; update();};
+  container.append(select);
+}
+function viewControls(view, body) {
+  const state=viewState[view];
+  const tools=element("div","feed-tools");
+  const field=element("label","feed-query");
+  const search=element("input");
+  search.type="search";
+  search.placeholder={latest:"Search updates",todos:"Find a task",people:"Find a person",projects:"Find a project"}[view];
+  search.setAttribute("aria-label",search.placeholder);
+  search.value=state.search;
+  field.append(AtlasArt.icon("search"),search);
+  const list=element("div","feed-list");
+  const filters=element("div","feed-filters");
+  const options={
+    latest:[["week","7 days"],["month","30 days"],["all","All time"]],
+    todos:[["open","Inbox"],["focus","Starred"],["done","Done"],["recorded","Updates"]],
+    people:[["recent","Recent"],["name","A–Z"]],
+    projects:[["recent","Recent"],["name","A–Z"]]
+  }[view];
+  if (!state.filter) state.filter=options[0][0];
+  const subhead=element("div","feed-subhead");
+  const count=element("span");
+  subhead.append(count);
+  const render=()=>{
+    list.replaceChildren();
+    for (const button of filters.children) button.setAttribute("aria-pressed",String(button.dataset.filter===state.filter));
+    const query=state.search.trim().toLocaleLowerCase();
+    const matches=text=>!query || text.toLocaleLowerCase().includes(query);
+    const pool=allMemories.filter(n=>!state.topic || state.topic===n.topic);
+    let total;
+    if (view==="latest") total=latestImprint(list,pool,state.filter,matches);
+    else if (view==="todos") total=imprintTodos(list,pool,state.filter,matches,render);
+    else total=imprintDirectory(list,pool,view==="people",state.filter,matches,query);
+    const noun={latest:"update",todos:state.filter==="recorded"?"update":"task",people:"person",projects:"project"}[view];
+    count.textContent=quantity(total,noun,view==="people"?"people":noun+"s");
+    if (!total) {
+      const empty=element("div","empty",query || state.topic ? "No matches in this view." :
+        state.filter==="focus" ? "Star a task in Inbox to keep it here." : "Nothing here yet.");
+      if (query || state.topic || view==="latest") empty.append(actionButton("Show all",()=>{
+        state.topic=""; state.search="";
+        if (view==="latest") state.filter="all";
+        viewControls(view,body);
+      },"text-button"));
+      list.append(empty);
+    }
+  };
+  const reset=()=>{state.scroll=0; list.scrollTop=0; render();};
+  search.oninput=()=>{state.search=search.value; reset();};
+  for (const [key,label] of options) {
+    const button=actionButton(label,()=>{state.filter=key; reset();});
+    button.dataset.filter=key;
+    filters.append(button);
+  }
+  topicFilter(subhead,state,reset);
+  tools.append(field,filters,subhead);
+  body.replaceChildren(tools,list);
+  render();
+  list.scrollTop=state.scroll;
+  list.onscroll=()=>{state.scroll=list.scrollTop;};
+}
+function latestImprint(list,pool,filter,matches) {
+  const end=new Date();
+  const start=new Date(end.getFullYear(),end.getMonth(),end.getDate()-(filter==="week"?6:29));
+  const from=filter==="all"?"":imprintDate(start);
+  const through=imprintDate(end);
+  $("imprint-panel-description").textContent=from ? activityDate(from)+" – "+activityDate(through) : "All saved dates";
+  let last="", total=0;
+  for (const note of pool) {
+    if ((from && (!note.date || note.date<from || note.date>through)) || !matches([note.title,note.headline,note.brief,note.summary,...note.decisions,topicLabel(note.topic)].join(" "))) continue;
+    if (note.standalone && filter==="week" && !viewState.latest.search.trim()) continue;
+    if (note.date!==last) sectionLabel(list,activityDate(note.date));
+    last=note.date;
+    const preview=note.decisions.find(line=>line.trim()&&!/^no (key |explicit )?decisions?\b/i.test(line)) || note.summary;
+    const row=activityRow(note.headline || note.title,topicLabel(note.topic),note.brief || preview,()=>openPanelNote(note));
+    row.classList.add("update-row");
+    list.append(row);
+    total++;
+  }
+  return total;
+}
+function imprintTodos(list,pool,filter,matches,render) {
+  let total=0,last="";
+  for (const note of pool) {
+    for (const action of note.actions) {
+      if (!action.text?.trim() || !matches([note.title,action.text,topicLabel(note.topic)].join(" "))) continue;
+      const key=taskKey(note,action);
+      const local=triage[key];
+      const status=local==="done"?"done":action.handled ? "recorded" : action.status;
+      if (filter==="focus" ? local!=="focus" : status!==filter) continue;
+      if (last!==note.date) sectionLabel(list,activityDate(note.date));
+      last=note.date;
+      const line=element("div","task-line");
+      const isReview=/^Needs review:\s*/i.test(action.text);
+      const title=action.text.replace(/^Needs review:\s*/i,"").replace(/\s*— Owner and completion unverified\.?$/i,"");
+      const meta=[local==="done"?"Done here":status==="done"?"Done in note":action.handled?"Updated later":isReview?"Needs review":"",note.title].filter(Boolean).join(" · ");
+      const source=activityRow(title,meta,"",()=>openPanelNote(note,action));
+      function toggle(value,label,cls) {
+        const button=actionButton("",()=>{
+          const position=list.scrollTop;
+          saveTriage(key,local===value?null:value);
+          render();
+          list.scrollTop=position;
+        },cls);
+        button.title=label;
+        button.setAttribute("aria-label",label+" · "+title);
+        button.setAttribute("aria-pressed",String(local===value));
+        return button;
+      }
+      if (status==="open" || local==="done") {
+        const check=toggle("done",local==="done"?"Return to inbox":"Mark done locally","task-check");
+        if (local==="done") check.append(AtlasArt.icon("check"));
+        line.append(check);
+      }
+      line.append(source);
+      if (action.handled) {
+        const followup=notesById.get(action.handled);
+        if (followup) line.append(actionButton("See update",()=>openPanelNote(followup),"text-button"));
+      }
+      if (status==="open") {
+        const star=toggle("focus",local==="focus"?"Remove star":"Star task","task-star");
+        star.textContent=local==="focus"?"★":"☆";
+        line.append(star);
+      }
+      list.append(line);
+      total++;
+    }
+  }
+  return total;
+}
+function imprintDirectory(list,pool,people,sort,matches,query) {
+  const allowed=new Set(pool.map(n=>n.id));
+  const items=[];
+  for (const entity of snapshot.entities) {
+    const featured=snapshot.archive?.featured?.includes(entity.id);
+    if (people ? entity.kind!=="person" : entity.kind!=="project" && !featured) continue;
+    const notes=entity.mentions.filter(m=>allowed.has(m.source_id)).map(m=>notesById.get(m.source_id)).sort(newest);
+    const name=entity.groupedReference || entity.name;
+    if (!notes.length) continue;
+    const names=[name,entity.name,...(entity.aliases||[])].map(text=>text.toLocaleLowerCase());
+    const rank=!query||names.includes(query)?0:names.some(text=>text.startsWith(query))?1:names.some(matches)?2:3;
+    const related=rank===3 ? notes.find(note=>matches(note.title)) : notes[0];
+    if (!related) continue;
+    items.push({entity,name,rank,latest:related,count:notes.length});
+  }
+  items.sort((a,b)=>a.rank-b.rank || (sort==="recent"?newest(a.latest,b.latest):0) || a.name.localeCompare(b.name));
+  let last="";
+  for (const {entity,name,rank,latest,count} of items) {
+    const heading=query?(rank===3?"In note titles":"Matching names"):
+      sort==="recent"?activityDate(latest.date):name[0].toUpperCase();
+    if (heading!==last) sectionLabel(list,heading);
+    last=heading;
+    const row=activityRow(name,"",latest.title,event=>{
+      if (!entities.some(n=>n.id===entity.id)) loadArea("",entity.id);
+      const node=entities.find(n=>n.id===entity.id);
+      selectEntity(node,{keyboard:event.detail===0});
+      if (snapshot.archive?.explore && node.trails.length) atlas.arrange(node);
+    });
+    const badge=element("span","directory-art");
+    const art={...entity,entries:[]};
+    AtlasArt.decorate(art,false);
+    badge.style.background=art.tint;
+    badge.append(AtlasArt.artwork(art));
+    row.prepend(badge);
+    row.classList.add("directory-row");
+    const details=[entity.identity_status==="source_local"?"Source-local identity":"",quantity(count,"note"),sort==="name"?activityDate(latest.date):""];
+    row.querySelector(".activity-copy").append(element("small","activity-meta",details.filter(Boolean).join(" · ")));
+    list.append(row);
+  }
+  return items.length;
+}
+
+function briefingKey(note) {
+  return "read:"+taskKey(note,{id:"brief",text:note.brief || note.summary});
+}
+function quickRecall(body, notes, back) {
+  let step=0;
+  let correct=0;
+  function draw() {
+    const card=element("section","story recall-card");
+    const top=element("div","story-top");
+    top.append(element("strong","","Quick recall"),actionButton("Back to briefing",back,"text-button"));
+    card.append(top);
+    body.replaceChildren(card);
+    body.scrollTop=0;
+    if (step===notes.length) {
+      card.append(element("h3","",correct+" of "+notes.length+" correct"),
+        element("p","story-copy",correct===notes.length?"You remembered every update in this round.":"Review the notes or try another round."),
+        actionButton("Try again",()=>quickRecall(body,notes,back),"story-done"));
+      return;
+    }
+    const note=notes[step];
+    const {question,choices,answer}=note.recall;
+    card.dataset.topic=note.topic;
+    card.append(element("small","", "Question "+(step+1)+" of "+notes.length),element("h3","",question));
+    const answers=element("div","recall-options");
+    for (const option of choices) {
+      const button=actionButton(option,()=>{
+        const hit=option===answer;
+        if (hit) correct++;
+        for (const item of answers.children) {
+          item.disabled=true;
+          item.classList.toggle("correct",item.textContent===answer);
+        }
+        if (!hit) button.classList.add("missed");
+        const next=actionButton(step===notes.length-1?"See results":"Next question",()=>{step++;draw();},"story-done");
+        const explain=element("div","recall-feedback");
+        explain.setAttribute("role","status");
+        explain.append(element("strong","",hit?"Correct":"The answer was "+answer),
+          element("p","story-copy",note.brief),
+          actionButton("Read source",()=>openPanelNote(note),"story-source"));
+        card.append(explain,next);
+        next.focus({preventScroll:true});
+        next.scrollIntoView({block:"nearest"});
+      },"recall-option");
+      answers.append(button);
+    }
+    card.append(answers);
+  }
+  draw();
+}
+
+function briefing(body) {
+  const state=viewState.latest;
+  const now=new Date();
+  const start=new Date(now.getFullYear(),now.getMonth(),now.getDate()-6);
+  const week=allMemories.filter(note=>note.date>=imprintDate(start) &&
+    note.date<=imprintDate(now) && !note.standalone);
+  const feed=week.length ? week : allMemories.filter(n=>!n.standalone).slice(0,10);
+  if (!feed.length) { viewControls("latest",body); return; }
+  const isRead=n=>Boolean(triage[briefingKey(n)]);
+  const saved=feed.findIndex(n=>n.id===triage.resume && !isRead(n));
+  let index=saved>=0 ? saved : Math.max(0,feed.findIndex(n=>!isRead(n)));
+  const jump=i=>{
+    index=(i+feed.length)%feed.length;
+    saveTriage("resume",feed[index].id);
+    draw();
+    body.scrollTop=0;
+  };
+  function draw() {
+    const note=feed[index];
+    const done=feed.filter(isRead).length;
+    const complete=done===feed.length;
+    const intro=element("div","brief-intro");
+    const ring=element("div","brief-ring");
+    ring.style.setProperty("--read",360*done/feed.length+"deg");
+    ring.append(element("span","",complete?"✓":done+"/"+feed.length));
+    const label=element("div");
+    label.append(element("strong","",complete?"You’re caught up":week.length?"This week":"Recent highlights"),
+      element("p","",complete?"All updates reviewed":quantity(feed.length-done,"update")+" left · "+quantity(new Set(feed.map(n=>n.topic)).size,"topic")));
+    intro.append(ring,label);
+    const questions=feed.filter(entry=>entry.recall);
+    if (questions.length) {
+      const recall=actionButton("Quick recall",()=>quickRecall(body,questions,draw),"recall-start");
+      recall.prepend(AtlasArt.icon("spark"));
+      intro.append(recall);
+    }
+    const story=element("article","story");
+    story.dataset.topic=note.topic;
+    const top=element("div","story-top");
+    const subject=element("div","story-subject");
+    subject.append(element("span","",topicLabel(note.topic)),element("small","",activityDate(note.date)));
+    const art=AtlasArt.artwork({glyph:snapshot.archive.icons?.[note.topic] || "book"});
+    top.append(subject,art);
+    const headline=element("h3","",note.headline || note.title);
+    const preview=element("p","story-copy",note.brief || note.summary);
+    const source=actionButton("Read source",()=>openPanelNote(note),"story-source");
+    source.prepend(AtlasArt.icon("document"));
+    story.append(top,headline,preview,source);
+    const main=element("div","story-actions");
+    const next=actionButton(isRead(note)?"Mark unread":"Got it",()=>{
+      const unmark=isRead(note);
+      saveTriage(briefingKey(note),unmark?null:true);
+      const remaining=feed.findIndex((n,i)=>i>index&&!isRead(n));
+      const first=feed.findIndex(n=>!isRead(n));
+      jump(unmark || first<0 ? index : remaining>=0 ? remaining : first);
+    },"story-done");
+    next.prepend(AtlasArt.icon(isRead(note)?"back":"check"));
+    const previous=control("back","Previous update",()=>jump(index-1),"story-step");
+    const forward=control("arrow","Next update",()=>jump(index+1),"story-step");
+    main.append(next,previous,element("span","story-count",(index+1)+" / "+feed.length),forward);
+    story.append(main);
+    const queue=element("div","brief-queue");
+    const title=element("h3","",complete?"Reviewed":"Up next");
+    queue.append(title);
+    const others=[...feed.slice(index+1),...feed.slice(0,index)].sort((a,b)=>Number(isRead(a))-Number(isRead(b)));
+    let reviewed=complete;
+    for (const other of others) {
+      if (isRead(other) && !reviewed) {
+        reviewed=true;
+        if (queue.childElementCount===1) title.textContent="Reviewed";
+        else queue.append(element("h3","","Reviewed"));
+      }
+      const row=actionButton("",()=>jump(feed.indexOf(other)),"brief-row");
+      const icon=element("span","brief-bullet");
+      if (isRead(other)) icon.append(AtlasArt.icon("check"));
+      const copy=element("span");
+      copy.append(element("strong","",other.headline || other.title),
+        element("small","",topicLabel(other.topic)+" · "+activityDate(other.date)));
+      row.append(icon,copy,AtlasArt.icon("chevron"));
+      queue.append(row);
+    }
+    body.replaceChildren(intro,story,queue);
+  }
+  draw();
+}
+function renderLatest(body) {
+  const head=$("imprint-panel-description");
+  const tabs=element("span","brief-tabs");
+  const tools=element("div","brief-content");
+  body.replaceChildren(tabs,tools);
+  function choose(mode) {
+    viewState.latest.mode=mode;
+    for (const button of tabs.children) button.setAttribute("aria-pressed",String(button.dataset.mode===mode));
+    tools.classList.toggle("briefing",mode==="brief");
+    tools.scrollTop=0;
+    if (mode==="brief") {
+      head.textContent="";
+      briefing(tools);
+    } else viewControls("latest",tools);
+  }
+  for(const [key,text] of [["brief","Briefing"],["feed","All updates"]]) {
+    const tab=actionButton(text,()=>choose(key));
+    tab.dataset.mode=key;
+    tabs.append(tab);
+  }
+  choose(viewState.latest.mode || "brief");
+}
+
+function hideImprintView(restoreFocus = false) {
+  const button = $("imprint-rail").querySelector('[data-view][aria-pressed="true"]');
+  button?.setAttribute("aria-pressed", "false");
+  $("imprint-rail").querySelector('[data-view="map"]').setAttribute("aria-pressed","true");
+  $("workspace").classList.remove("activity-open");
+  imprintView = "";
+  if (snapshot.live) live.indicator();
+  $("imprint-panel").hidden = true;
+  $("record").classList.remove("show-imprint");
+  $("record").setAttribute("aria-label", "Selected evidence");
+  setRecordVisible(false);
+  if (restoreFocus) button?.focus();
+}
+
+function showImprintView(view) {
+  if (imprintView === view) {
+    hideImprintView();
+    return;
+  }
+  closeGuide();
+  $("workspace").classList.add("activity-open");
+  imprintView = view;
+  if (snapshot.live) live.indicator();
+  for (const button of $("imprint-rail").querySelectorAll("[data-view]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.view === view));
+  }
+  const {name, description} = imprintViews[view];
+  $("imprint-panel-title").textContent = name;
+  $("imprint-panel-description").textContent = description || "";
+  $("record").setAttribute("aria-label", name);
+  const body = $("imprint-panel-body");
+  $("imprint-panel").dataset.view=view;
+  if (snapshot.live && ["today","capture","todos","sync"].includes(view)) renderLive(view,body);
+  else if (view==="latest") renderLatest(body);
+  else viewControls(view,body);
+  $("record").classList.add("show-imprint");
+  $("imprint-panel").hidden = false;
+  setRecordVisible(true);
+  body.scrollTop = 0;
+}
+
+if (snapshot.product === "imprint") {
+  document.title = `Imprint · ${snapshot.archive?.name || "Memory map"}`;
+  document.querySelector(".wordmark").textContent = "Imprint";
+  document.querySelector(".brand-mark use").setAttribute("href", "#art-imprint");
+  $("guide-heading").textContent = "Library";
+  $("guide-toggle").lastChild.textContent = "Library";
+  $("guide-scrim").setAttribute("aria-label", "Close library");
+  document.querySelector("#coverage summary").textContent = "Library coverage";
+  document.querySelector(".exploration strong").textContent = "Memories explored";
+  document.querySelector('[data-library="memories"]').firstChild.textContent = "Saved notes ";
+  document.querySelector('label[for="area"]').textContent = "Explore by topic";
+  $("search").placeholder = "Search people, topics, notes";
+  $("search").setAttribute("aria-label", $("search").placeholder);
+  if ($("area").options.length) $("area").options[0].textContent = `All notes · ${allMemories.length}`;
+  $("workspace").classList.add("imprint-workspace");
+  $("imprint-panel-close").onclick = () => hideImprintView(true);
+  const views = snapshot.live ? {
+    today:{name:"Today",icon:"calendar"}, ...imprintViews, todos:{name:"To-dos",icon:"task"},
+    capture:{name:"Capture",icon:"plus"}
+  } : imprintViews;
+  Object.assign(imprintViews,views);
+  imprintViews.sync = {name:"Memory sync"};
+  for (const [view, {name, icon}] of Object.entries(views)) {
+    if (view==="capture" && (snapshot.live.read_only || !snapshot.capture?.length)) continue;
+    const button = actionButton("", () => showImprintView(view));
+    button.dataset.view = view;
+    button.title = name;
+    button.setAttribute("aria-controls", "imprint-panel");
+    button.append(icon==="plus" ? element("span","capture-plus","＋") : AtlasArt.icon(icon), document.createTextNode(name));
+    $("imprint-rail").append(button);
+  }
+  const mapTab=actionButton("",()=>{
+    closeGuide();
+    hideImprintView();
+    if ($("overview") && !$("overview").hidden) {
+      leaveOverview();
+      requestAnimationFrame(()=>atlas.fit());
+    }
+  });
+  mapTab.append(AtlasArt.icon("map"),document.createTextNode("Map"));
+  mapTab.dataset.view="map";
+  $("imprint-rail").append(mapTab);
+  mapTab.title="Map";
+  const extras=document.querySelector(".archive-nav");
+  if (extras) {
+    const icons=["book","calendar","compass"];
+    for (const [index,button] of [...extras.children].entries()) {
+      button.className="dock-extra";
+      button.title=button.textContent;
+      button.prepend(AtlasArt.icon(icons[index]));
+      $("imprint-rail").append(button);
+    }
+    extras.remove();
+  }
+  $("imprint-rail").hidden = false;
+  if (!snapshot.live) showImprintView("latest");
+}
