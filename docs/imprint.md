@@ -22,13 +22,25 @@ Check the destination, branch and workspace ID. If using explicit settings, put 
 
 The browser opens through a private launcher on this device. `--no-browser` prints its path. Keep the terminal running while using the portal. Ctrl+C stops a foreground session. To use an existing session, run `memory-pa imprint` again.
 
-- **Today** shows a briefing, open tasks and possible commitments to review.
-- **Latest** lets you read summaries or switch to the feed. Open a note for decisions, facts, current tasks, actions as recorded and saved source text.
-- **People** and **Projects** show evidence and links. A shared note means co-occurrence. Check the recorded context before assuming a relationship.
-- **To-dos** supports task status changes, reopening and undo. Confirm each change. Undo records another update and retains history.
-- **Capture** or **Command/Ctrl+K** saves a task or a plain note to a topic. Agents can add more structured proposals through [the normal capture workflow](commands.md#work-with-an-agent-or-script).
-- **Map** supports pan, zoom, hover and selection. Use **Topics** for an overview. A note without a supported connection stays accessible.
-- The **sync indicator** opens current status, coverage, recent changes and pending edits. A backend can show counts of excluded records without sending their contents to the browser.
+If the portal offers **Unlock with Mac**, match the number on the page to the number in the system prompt before approving. If you see a sign-in command instead, run it from the environment you used to select the workspace. The managed app template in the repository contains no notes.
+
+## Explore your memory
+
+Start on **Topics**. Select a topic to see the people, projects and meetings that appear there. Select the note count to read the topic’s notes. Choose **Connections** from the overview to explore the full archive. The center marker opens that view too.
+
+- Drag or scroll to pan. Pinch, use the zoom controls or press **+** and **−** to change scale. The frame button resets the view.
+- Overview lines group topics and references. In Connections, solid lines show recorded links and dotted lines show shared notes. Open a line for sources. A mention or an introduction request alone doesn’t establish an affiliation.
+- When a marker has many neighbors, page through them or choose **Show all**. Each page mixes kinds of markers. Notes without a verified connection remain accessible in search.
+- Use **Command/Ctrl+K** or **/** for search. Choose a scope or search across names, facts, notes and tasks. The arrow keys and Enter open a result. Press Escape to step back.
+
+The tools on the right open one view at a time. On narrow screens, close the sheet to return to your place on the map.
+
+- **Latest** starts with up to five recent notes. Mark each as read, open a decision or linked task, or try quick recall. Use **All notes** for the full feed, date range and topic filters. The reader includes summaries, facts, current tasks, actions as recorded and raw text where available.
+- **People** and **Projects** open the evidence for a name. Check related records and any identity warnings before relying on a link.
+- **To-dos** keeps possible commitments in **Review** separate from accepted tasks. Select a circle to complete a task or reopen it. Expand a row for other actions and source notes. Confirm each change. Undo records another update and retains history.
+- **Capture** or **Command/Ctrl+Enter** opens a draft. A workspace can support tasks, notes or both. Agents can add structured proposals through [the normal capture workflow](commands.md#work-with-an-agent-or-script).
+- **Timeline** steps through dated memories. **Discover** tracks visited markers and finds paths between them. Unresolved questions and commitments in this view refer to the original notes.
+- The **sync indicator** opens current status, coverage, recent changes and pending edits. A backend can report excluded records without sending their contents to the browser.
 
 Read-only sessions disable workspace edits, queue publication and dismissal. Stars, discovery progress and reading position stay on this computer. Changing a task never sends messages, edits an external recording or executes the task itself.
 

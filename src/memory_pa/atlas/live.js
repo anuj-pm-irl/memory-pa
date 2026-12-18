@@ -8,14 +8,14 @@ if (snapshot.live && location.protocol === "http:") {
   if (location.hash) history.replaceState(null,"","/");
   live = (() => {
     const body = $("imprint-panel-body");
-    const modes = {open:"Open", needs_review:"Review", waiting:"Waiting", done:"Done", cancelled:"Cancelled"};
+    const modes = {open:"Open", waiting:"Waiting", done:"Done", needs_review:"Review", cancelled:"Cancelled"};
     const tasks = {filter:"open", topic:"", query:"", selected:"", starred:false, scroll:0};
-    const draft = {kind:snapshot.capture?.[0], topic:"", text:""};
+    const draft = {kind:snapshot.capture?.[0], topic:"", text:"", preferred:""};
     const destination=()=>[state.provider,snapshot.branch].filter(Boolean).join(" · ");
     const syncChip = actionButton("", () => showImprintView("sync"), "sync-chip");
     syncChip.setAttribute("aria-label", "Memory sync");
-    document.querySelector(".header-tools").prepend(syncChip);
-    document.body.classList.add("live-portal");
+    document.querySelector(".header-tools").append(syncChip);
+
     const notices = element("div","live-notice");
     notices.role="status";
     notices.hidden=true;
@@ -127,7 +127,10 @@ if (snapshot.live && location.protocol === "http:") {
             choose("sync"); announce("Queued on this device. Waiting for the store.");
           } else {
             if (command.kind==="task") openList("open");
-            if (command.kind==="note") choose("latest");
+            if (command.kind==="note") {
+              Object.assign(viewState.latest,{filter:"all",mode:"feed",search:"",topic:"",scroll:0});
+              choose("latest");
+            }
             const undo=task?()=>{
               const updated=snapshot.items.find(a=>a.id===task.id);
               if (state.revision!==result.revision||updated?.status!==command.state) {
@@ -144,16 +147,34 @@ if (snapshot.live && location.protocol === "http:") {
         } finally { busy=false; indicator(); }
       },"solid-action");
       actions.append(cancel,save);
-      const target=destination()+(snapshot.environment?" · "+snapshot.environment:"");
-      confirm.replaceChildren(element("small","",target),title,element("p","edit-subject",task?.title||command.text),
-        element("p","",queue?"Stored privately on this device. It will be sent on reconnect only if the revision still matches.":
-          "This updates the selected workspace and keeps the original source intact."),actions);
+      const subject=element("p","edit-subject",task?.title||command.text);
+      const topic=task?.topic||command.topic;
+      const target=element("details","save-target");
+      target.append(element("summary","",[snapshot.archive.name,topic && topicLabel(topic)].filter(Boolean).join(" · ")),
+        element("small","",destination()));
+      confirm.replaceChildren(title,subject,target);
+      if (snapshot.environment) confirm.append(element("p","environment",snapshot.environment));
+      if (queue) confirm.append(element("p","","Stored on this device. Imprint will send it on reconnect only if the revision still matches."));
+      else if (!snapshot.environment) confirm.append(element("p","","The original source stays intact."));
+      confirm.append(actions);
       confirm.showModal();
       cancel.focus();
     }
     function taskCard(item) {
       const box=element("article","live-task");
       const expanded=tasks.selected===item.id;
+      box.dataset.status=item.status;
+      let check;
+      if (!state.read_only && !item.locked && ["open","waiting","done"].includes(item.status)) {
+        const reopen=item.status==="done";
+        check=control("check",reopen?"Reopen task":"Mark as done",()=>{
+          review({kind:"status",id:item.id,state:reopen?"open":"done"},reopen?"Reopen this task?":"Mark as done?");
+        },"task-check");
+        check.setAttribute("aria-label",(reopen?"Reopen task":"Mark as done")+" · "+item.title);
+      } else {
+        check=element("span","task-kind");
+        check.append(AtlasArt.icon(item.status==="needs_review"?"spark":item.status==="done"?"check":"document"));
+      }
       const key="star:"+item.id;
       const title=actionButton("",()=>{
         tasks.selected=expanded?"":item.id;
@@ -163,19 +184,24 @@ if (snapshot.live && location.protocol === "http:") {
       },"task-title");
       title.setAttribute("aria-expanded",String(expanded));
       const meta=[topicLabel(item.topic),item.due?"Due "+dateLabel(item.due):dateLabel(item.date)];
-      title.append(element("small","",meta.join("  ·  ")),element("strong","",item.title.replace(/^Needs review:\s*/i,"")));
-      if (item.owner) title.append(element("span","task-owner",item.owner));
-      const star=actionButton(triage[key]?"★":"☆",()=>{
+      title.append(element("strong","",item.title.replace(/^Needs review:\s*/i,"")));
+      if (item.owner) meta.push(item.owner);
+      const detail=element("small","",meta.join(" · "));
+      detail.append(AtlasArt.icon("down"));
+      title.append(detail);
+      const star=control("star",triage[key]?"Remove star":"Star task",()=>{
         saveTriage(key,!triage[key]);
         if (tasks.starred && !triage[key]) draw(imprintView,body);
-        else box.replaceWith(taskCard(item));
+        else {
+          const replacement=taskCard(item);
+          const focused=star.matches(":focus-visible");
+          box.replaceWith(replacement);
+          if (focused) replacement.querySelector(".task-favorite").focus({preventScroll:true});
+        }
       },"task-favorite");
       star.setAttribute("aria-label",triage[key]?"Remove star":"Star task");
       star.setAttribute("aria-pressed",String(!!triage[key]));
-      const foot=element("span","task-more",expanded?"Hide actions":"View actions");
-      foot.append(AtlasArt.icon("chevron"));
-      title.append(foot);
-      box.append(title,star);
+      box.append(check,title,star);
       if (expanded) {
         if (item.matched_by==="exact") box.append(element("p","task-evidence","Matched to a unique action in the original note."));
         const actions=element("div","live-actions");
@@ -201,39 +227,6 @@ if (snapshot.live && location.protocol === "http:") {
       }
       return box;
     }
-    function today(w) {
-      const notes=allMemories.filter(n=>!n.standalone);
-      const featured=notes.find(n=>!triage[briefingKey(n)]) || notes[0];
-      const hero=element("div","today-hero");
-      const art=AtlasArt.artwork({glyph:snapshot.archive.icons?.[featured?.topic]||"book"});
-      hero.append(art,element("small","",featured?topicLabel(featured.topic)+" · "+dateLabel(featured.date):"Start here"),
-        element("h3","",featured?.headline||featured?.title||"Make your first memory"));
-      const text=featured?.brief||featured?.summary||(!featured?"Capture an idea or a commitment, or ask your agent to import a note.":"");
-      if (text) hero.append(element("p","",text));
-      if (featured) hero.append(actionButton("Open briefing →",()=>{
-        saveTriage("resume",featured.id);
-        viewState.latest.mode="brief";choose("latest");
-      },"solid-action"));
-      else if (!state.read_only) hero.append(actionButton("＋ Capture",()=>choose("capture"),"solid-action"));
-      w.append(hero);
-      const summary=element("div","task-counts");
-      for (const filter of ["open","waiting","done"]) {
-        const count=snapshot.items.filter(a=>a.status===filter).length;
-        const btn=actionButton("",()=>openList(filter));
-        btn.append(element("strong","",count),element("span","",modes[filter]));
-        summary.append(btn);
-      }
-      w.append(summary);
-      const pending=snapshot.items.filter(a=>a.status==="needs_review").length;
-      if (pending) w.append(actionButton(quantity(pending,"suggestion")+" to review →",()=>openList("needs_review"),"to-review"));
-      const open=snapshot.items.filter(a=>a.status==="open");
-      const heading=element("div","task-heading");
-      heading.append(element("h3","","Open tasks"),actionButton("See all",()=>openList("open"),"text-button"));
-      w.append(heading);
-      const priority=a=>(triage["star:"+a.id]?"0":"1")+(a.due||"9999");
-      for (const item of open.sort((a,b)=>priority(a).localeCompare(priority(b))).slice(0,3)) w.append(taskCard(item));
-      if (!open.length) w.append(element("p","quiet","No open tasks in this view."));
-    }
     function todos(w) {
       const tools=element("div","feed-tools");
       const field=element("label","feed-query"),input=element("input");
@@ -242,20 +235,28 @@ if (snapshot.live && location.protocol === "http:") {
       field.append(AtlasArt.icon("search"),input);
       const tabs=element("div","feed-filters task-filters");
       const sub=element("div","feed-subhead"),count=element("span");
-      const stars=actionButton("★",()=>{tasks.starred=!tasks.starred;fill();},"star-filter");
+      const stars=control("star","Starred only",()=>{tasks.starred=!tasks.starred;fill();},"star-filter");
       stars.setAttribute("aria-label","Starred only");
       const picker=selectTopic(tasks.topic,true,v=>{tasks.topic=v;fill();});
       sub.append(count,picker,stars);
-      if (!state.read_only) sub.append(actionButton("＋ New",()=>{
-        draft.kind="task";if(tasks.topic)draft.topic=tasks.topic;choose("capture");
-      },"text-button"));
+      const row=element("div","list-query");
+      row.append(field);
+      if (!state.read_only && snapshot.capture?.includes("task")) row.append(control("create","New task",()=>{
+        if(!draft.text) {
+          draft.kind="task";
+          draft.preferred=tasks.topic;
+        }
+        choose("capture");
+      },"add-task"));
       function fill() {
         tasks.query=input.value;
         stars.setAttribute("aria-pressed",String(tasks.starred));
         for (const t of tabs.children) t.setAttribute("aria-pressed",String(t.dataset.filter===tasks.filter));
         const list=snapshot.items.filter(a=>a.status===tasks.filter&&(!tasks.topic||a.topic===tasks.topic)&&
           (!tasks.starred||triage["star:"+a.id])&&[a.title,a.owner,a.topic].join(" ").toLowerCase().includes(tasks.query.toLowerCase()));
-        count.textContent=quantity(list.length,"task");
+        count.textContent=quantity(list.length,tasks.filter==="needs_review"?"suggestion":"task");
+        if (tasks.filter==="open") list.sort((a,b)=>Number(!!triage["star:"+b.id])-Number(!!triage["star:"+a.id])||
+          (a.due||"9999").localeCompare(b.due||"9999"));
         w.replaceChildren(...list.map(taskCard));
         w.scrollTop=0;
         if (!list.length) w.append(element("p","quiet","No matching tasks in this view."));
@@ -263,11 +264,14 @@ if (snapshot.live && location.protocol === "http:") {
         coverage(w);
       }
       for (const [key,name] of Object.entries(modes)) {
+        if(key==="cancelled" && tasks.filter!==key && !snapshot.items.some(i=>i.status===key)) continue;
         const tab=actionButton(name,()=>{tasks.filter=key;fill();});
         tab.dataset.filter=key;tabs.append(tab);
       }
       input.oninput=fill;
-      tools.append(field,tabs,sub);body.prepend(tools);fill();
+      tools.append(tabs,row,sub);body.prepend(tools);fill();
+      w.scrollTop=tasks.scroll;
+      w.onscroll=()=>{tasks.scroll=w.scrollTop;};
     }
     function capture(w) {
       if (state.read_only) return;
@@ -276,15 +280,24 @@ if (snapshot.live && location.protocol === "http:") {
       field.value=draft.text;
       field.setAttribute("aria-label","Capture text");
       field.oninput=()=>{draft.text=field.value;validate();};
+      const hint=element("p","input-hint");
+      hint.role="status";
       const save=actionButton("Review and save",()=>{
         review({kind:draft.kind,text:draft.text.trim(),topic:draft.topic},
                draft.kind==="task"?"Create this task?":"Save this note?");
       },"solid-action");
-      draft.topic=draft.topic||snapshot.topics[0]||"inbox";
+      if(!draft.text) {
+        draft.topic=draft.preferred || area || allMemories[0]?.topic || snapshot.topics[0] || "inbox";
+        draft.preferred="";
+      }
       function validate() {
         save.disabled=!draft.text.trim() || draft.topic.length>64 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(draft.topic) ||
           (snapshot.fixed_topics && !snapshot.topics.includes(draft.topic)) || draft.text.length>field.maxLength ||
           (draft.kind==="task" && /[\r\n]/.test(draft.text));
+        hint.textContent=draft.text.trim() && save.disabled ?
+          (draft.kind==="task" && /[\r\n]/.test(draft.text) ? "A task needs to fit on one line." :
+            draft.text.length>field.maxLength ? "Use at most "+field.maxLength+" characters." :
+            "Use a short topic with lowercase letters, numbers or hyphens.") : "";
       }
       function mode(kind) {
         draft.kind=kind;
@@ -310,8 +323,8 @@ if (snapshot.live && location.protocol === "http:") {
         label.append(topic,list);
       }
       if (choices.children.length>1)w.append(choices);
-      w.append(field,label,element("p","quiet",snapshot.fixed_topics?
-        "Adds one plain-text task to the topic summary. Up to "+field.maxLength+" characters.":"Use a topic such as field-notes. Keep sensitive information out of shared stores."),save);
+      w.append(field,label,hint,element("p","quiet",snapshot.fixed_topics?
+        "Adds a task to this topic. You’ll review it before saving.":"Use a topic such as field-notes. You’ll review the change before saving."),save);
     }
     function coverage(w) {
       if (!snapshot.held) return;
@@ -351,7 +364,7 @@ if (snapshot.live && location.protocol === "http:") {
     }
     function syncPanel(w) {
       const checked=syncTime(state.checked);
-      const hero=element("div","today-hero");
+      const hero=element("div","sync-summary");
       hero.append(element("small","",state.provider+" · "+(state.read_only?"Read only":"Two-way sync")),
         element("h3","",statusText()),element("p","sync-checked",state.message||"Last checked "+checked));
       const button=actionButton("Sync now",async()=>{
@@ -399,9 +412,8 @@ if (snapshot.live && location.protocol === "http:") {
       target.replaceChildren(wrap);
       indicator();
       const detail=$("imprint-panel-description");
-      detail.textContent=snapshot.environment || (state.read_only?"Read only":"");
-      if (view==="todos" && !detail.textContent) detail.textContent="Current tasks across your workspace";
-      if (view==="today") {today(wrap);coverage(wrap);}
+      detail.textContent=view==="sync" || view==="capture" ? (snapshot.environment || "") : "";
+      if (view==="capture" && snapshot.capture?.length===1 && draft.kind==="task") $("imprint-panel-title").textContent="New task";
       if (view==="todos") todos(wrap);
       if (view==="capture") capture(wrap);
       if (view==="sync") syncPanel(wrap);
@@ -411,8 +423,10 @@ if (snapshot.live && location.protocol === "http:") {
       const overview=!$("overview").hidden;
       const topic=board.topics.includes(area)?area:"";
       const id=selected?.id, tab=recordTab, camera=atlas.camera();
+      const other=activeTrail && selected ? counterpart(activeTrail,selected).id : "";
+      const recordPosition=$("record-body").scrollTop;
       const hadRecord=!$("record").hidden;
-      const before=body.querySelector(".live-wrap,.brief-content,.feed-list")?.scrollTop || 0;
+      const before=body.querySelector(".live-wrap,.brief-content.briefing,.feed-list")?.scrollTop || 0;
       const focused=body.contains(document.activeElement)&&document.activeElement.type==="search";
       const position=focused?document.activeElement.selectionStart:0;
       const read=$("reader"), note=read.dataset.note, noteScroll=$("reader-body").scrollTop;
@@ -427,6 +441,7 @@ if (snapshot.live && location.protocol === "http:") {
       $("area").options[0].textContent="All notes · "+allMemories.length;
       loadArea(topic,id,true);
       buildOverview();
+      updateBriefEntry();
       if (overview) {
         $("overview").hidden=false;$("map").hidden=true;
         $("home-topics").setAttribute("aria-pressed","true");
@@ -435,13 +450,18 @@ if (snapshot.live && location.protocol === "http:") {
         atlas.restore(camera);
       }
       if (!imprintView) {
-        if (id && selected?.id===id && hadRecord) changeRecordTab(tab);
-        else if (selected) closeRecord();
+        if (id && selected?.id===id && hadRecord) {
+          recordTab=tab;
+          activeTrail=other && selected.trails.find(edge=>counterpart(edge,selected).id===other) || null;
+          atlas.focus(selected,activeTrail);
+          renderRecord();
+          $("record-body").scrollTop=recordPosition;
+        } else if (selected) closeRecord();
       } else if (imprintView!=="capture") {
         if (imprintView==="latest") renderLatest(body);
         else if (["people","projects"].includes(imprintView)) viewControls(imprintView,body);
         else draw(imprintView,body);
-        const target=body.querySelector(".live-wrap,.brief-content,.feed-list");
+        const target=body.querySelector(".live-wrap,.brief-content.briefing,.feed-list");
         if (target) target.scrollTop=before;
         if (focused) {
           const search=body.querySelector("input[type=search]");
@@ -449,6 +469,7 @@ if (snapshot.live && location.protocol === "http:") {
         }
       }
       $("search").value=query;
+      refreshMapControls();
       if (wasReading) {
         if (notesById.has(note)) {
           openMemory(notesById.get(note),read.dataset.view);
@@ -466,9 +487,36 @@ if (snapshot.live && location.protocol === "http:") {
       try { await fetching; }
       finally { fetching=null;indicator(); }
     }
+    // A restarted local service invalidates its cookie. Keep unsaved text in this tab only.
+    function reconnect() {
+      if(!draft.text) {
+        clearInterval(poll);
+        location.replace("/");
+        return;
+      }
+      if ($("reconnect")) return;
+      const dialog=element("dialog","edit-confirm");
+      dialog.id="reconnect";
+      dialog.setAttribute("aria-labelledby","reconnect-heading");
+      const heading=element("h2","","Unlock Imprint again");
+      heading.id="reconnect-heading";
+      const link=element("a","solid-action","Open Imprint");
+      link.href="/";
+      link.target="_blank";
+      link.rel="noopener noreferrer";
+      dialog.append(heading,element("p","","Your draft is still here. Unlock Imprint in a new tab, then return here to finish it."),link);
+      dialog.oncancel=event=>event.preventDefault();
+      document.body.append(dialog);
+      dialog.showModal();
+    }
     async function checkState(force) {
       try {
         const res=await fetch("/state?delta=1&revision="+encodeURIComponent(state.revision),{cache:"no-store"});
+        if (res.status===403) {
+          disconnected=true;
+          reconnect();
+          return;
+        }
         if (!res.ok) throw Error();
         const {board,delta,...updated}=await res.json();
         if (busy) return;
@@ -476,6 +524,10 @@ if (snapshot.live && location.protocol === "http:") {
           clearInterval(poll);
           location.replace("/blocked");
           return;
+        }
+        if ($("reconnect")) {
+          $("reconnect").close();
+          $("reconnect").remove();
         }
         const changed=state.health!==updated.health||state.syncing!==updated.syncing||
           JSON.stringify(state.pending)!==JSON.stringify(updated.pending) || disconnected;
@@ -505,7 +557,7 @@ if (snapshot.live && location.protocol === "http:") {
       } catch {
         disconnected=true;
         if (imprintView==="sync") {
-          const hero=body.querySelector(".today-hero");
+          const hero=body.querySelector(".sync-summary");
           if (hero) {
             hero.querySelector("h3").textContent="Disconnected";
             hero.querySelector("p").textContent="Reopen Imprint on this computer to reconnect.";
@@ -516,13 +568,18 @@ if (snapshot.live && location.protocol === "http:") {
     const poll=setInterval(()=>refresh(),1500);
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
     document.addEventListener("keydown",e=>{
-      if ((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"&&!state.read_only&&!document.querySelector("dialog[open]")){
+      if (document.querySelector("dialog[open]") || !(e.metaKey||e.ctrlKey)) return;
+      if (e.key.toLowerCase()==="k") {
+        e.preventDefault();
+        openGuide();
+      }
+      if (e.key==="Enter" && !state.read_only && snapshot.capture?.length && !e.target.closest("input,textarea,select")) {
         e.preventDefault();choose("capture");body.querySelector("textarea")?.focus();
       }
     });
     return {draw,indicator,refresh,remember,openTask};
   })();
-  showImprintView("today");
+  updateBriefEntry();
   live.indicator();
   live.refresh(true);
 }

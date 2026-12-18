@@ -121,6 +121,16 @@ function entityChip(node) {
   chip.append(AtlasArt.artwork(node), element("span", "", node.name));
   return chip;
 }
+function linkedTasks(note) {
+  return snapshot.items.filter(item=>item.source===note.id || item.head===note.id ||
+    item.sources?.includes(note.id) || note.actions.some(action=>action.id===item.id));
+}
+function sourceTask(item) {
+  const button=actionButton("",()=>live.openTask(item),"source-task");
+  button.append(element("strong","",item.title.replace(/^Needs review:\s*/i,"")),
+    element("span","",capital(item.status.replaceAll("_"," "))+" →"));
+  return button;
+}
 function renderSummary(note, query) {
   const fragment = document.createDocumentFragment();
   const summary = element("p", note.summary ? "full-summary" : "empty");
@@ -138,17 +148,11 @@ function renderSummary(note, query) {
     fragment.append(section);
   }
   if (snapshot.live) {
-    const linked=snapshot.items.filter(item=>item.source===note.id||item.head===note.id||
-      item.sources?.includes(note.id)||note.actions.some(action=>action.id===item.id));
+    const linked=linkedTasks(note);
     if (linked.length) {
       const section=element("section","reader-section");
       section.append(sectionTitle("Current tasks", "task"));
-      for (const item of linked) {
-        const button=actionButton("",()=>live.openTask(item),"source-task");
-        button.append(element("strong","",item.title.replace(/^Needs review:\s*/i,"")),
-          element("span","",capital(item.status.replaceAll("_"," "))+" →"));
-        section.append(button);
-      }
+      section.append(...linked.map(sourceTask));
       fragment.append(section);
     }
   }
@@ -219,12 +223,20 @@ function recordCard(record) {
     roles.set(record.endpoints[0], "from");
     roles.set(record.endpoints[1], "to");
   }
+  const participants = element("div","participants");
   for (const id of record.endpoints) {
     const node = entities.find(candidate => candidate.id === id);
     if (!node) continue;
     const chip = entityChip(node);
-    if (roles.has(id)) chip.append(element("small", "", " · " + roles.get(id)));
-    card.append(chip);
+    if (roles.has(id)) chip.append(element("small", "", (snapshot.live?"":" · ") + roles.get(id)));
+    if (snapshot.live) participants.append(chip);
+    else card.append(chip);
+  }
+  if(participants.childElementCount) card.append(participants);
+  const quotes = element("details","source-quotes");
+  if(snapshot.live && record.citations.length) {
+    quotes.append(element("summary","",quantity(record.citations.length,"source excerpt")));
+    card.append(quotes);
   }
   for (const citation of record.citations) {
     const line = element("div");
@@ -236,11 +248,14 @@ function recordCard(record) {
       line.append(link);
     }
     line.append(element("blockquote", "", citation.passage));
-    card.append(line);
+    if(snapshot.live) quotes.append(line);
+    else card.append(line);
   }
   for (const id of record.notes) {
     const note = notesById.get(id);
-    card.append(actionButton(note.title, () => openMemory(note, "original"), "citation"));
+    const cite=actionButton(note.title, () => openMemory(note, "original"), "citation");
+    if (snapshot.live) cite.prepend(AtlasArt.icon("document"));
+    card.append(cite);
   }
   card.append(evidenceDetails(data, record.source_ids));
   return card;

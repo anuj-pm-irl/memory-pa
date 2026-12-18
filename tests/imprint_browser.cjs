@@ -1,6 +1,7 @@
 // Optional local smoke test. Set NODE_PATH to a Playwright installation.
 // Run with an installed memory-pa on PATH. No real workspace is opened.
-const {chromium} = require("playwright");
+const {chromium,firefox,webkit} = require("playwright");
+const engine={chromium,firefox,webkit}[process.env.IMPRINT_TEST_BROWSER||"chromium"];
 const {execFileSync} = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -25,7 +26,7 @@ async function main(){
   cli(["init"]);
   const first=JSON.parse(fs.readFileSync(path.join(__dirname,"../examples/robot-club.json")));
   const {launcher}=cli(["service","start","--interval","2"]);
-  const browser=await chromium.launch();
+  const browser=await engine.launch();
   try {
     const p=await browser.newPage({viewport:{width:1360,height:850},reducedMotion:"reduce"});
     const errors=[];
@@ -38,7 +39,12 @@ async function main(){
       }
     });
     p.setDefaultTimeout(15000);
-    const dock=async view=>p.click('#imprint-rail [data-view="'+view+'"]');
+    const dock=async view=>{
+      if (!(await p.locator("#imprint-rail").isVisible())) {
+        await p.locator("#record .icon-button[aria-label^=Close]:visible").first().click();
+      }
+      await p.click('#imprint-rail [data-view="'+view+'"]');
+    };
     const wait=async selector=>p.waitForSelector(selector);
     const submit=async()=>p.click(".edit-confirm .solid-action");
     const shell=path.join(temp,"template.html");
@@ -49,26 +55,71 @@ async function main(){
     await p.setViewportSize({width:1360,height:850});
     assert((await p.locator(".template-help").innerText()).includes("memory-pa imprint"));
     await p.goto(pathToFileURL(launcher).href);
-    await wait(".today-hero");
+    await wait(".new-map");
+    assert(await p.locator("#overview").isVisible());
+    assert(!await p.locator("#record").isVisible());
     assert.equal(await p.evaluate(()=>snapshot.notes.length),0);
     const documentID=await p.evaluate(()=>window.documentID=Math.random());
     const initial=importNote(first);
     await p.waitForFunction(rev=>snapshot.archive.revision===rev,initial.revision);
     assert.equal(await p.evaluate(()=>snapshot.notes.length),1);
     console.log("PASS blank app shell, empty private workspace and first live note");
+    await p.click("#overview .map-tools [aria-label='Zoom in']");
+    assert.equal(await p.locator(".zoom").innerText(),"125%");
+    await p.keyboard.press("Control+k");
+    await p.fill("#search","Kit Copper");
+    await p.keyboard.press("Escape");
+    assert(!await p.locator("#finder").isVisible());
+    await p.keyboard.press("Control+k");
+    await p.fill("#search","Kit Copper");
+    await p.keyboard.press("Enter");
+    await wait("#record-body .facts");
+    assert((await p.locator("#record-body").innerText()).includes("blue lantern"));
+    await p.click(".record-close");
+    await dock("map");
+    assert.equal(await p.locator(".zoom").innerText(),"125%");
+    await p.click("#catch-up");
+    await wait(".reading-card");
+    await p.click(".reading-decision:not(.reading-tasks) summary");
+    assert((await p.locator(".reading-decision[open]").innerText()).includes("blue lantern"));
+    await p.click(".reading-tasks summary");
+    assert((await p.locator(".reading-tasks .source-task").innerText()).includes("Test the blue lantern"));
+    await p.click(".reading-card .story-done");
+    await wait(".recap");
+    assert((await p.locator(".recap").innerText()).includes("caught up"));
+    await p.click(".reading-card .story-done");
+    assert.equal(await p.locator(".reading-track .read").count(),0);
+    console.log("PASS topics, keyboard search, dated facts, return to map and briefing progress");
     await dock("capture");
     await p.fill(".live-entry","Keep this / draft");
+    await p.route("**/state?**",route=>route.fulfill({status:403,json:{}}));
+    await wait("#reconnect[open]");
+    assert.equal(await p.locator("#reconnect a").getAttribute("href"),"/");
+    await p.unroute("**/state?**");
+    await p.waitForSelector("#reconnect",{state:"detached"});
+    assert.equal(await p.locator(".live-entry").inputValue(),"Keep this / draft");
     const updated=importNote({format_version:1,topic:"garden",title:"Kit Copper garden meeting",date:"2026-04-05",source:{kind:"meeting"},
       entities:[{kind:"person",name:"Robin Lantern"}],
       text:"Bring a green telescope to the glasshouse.",summary:"Green telescope",actions:[{text:"Bring telescope"}]});
     await p.waitForFunction(rev=>snapshot.archive.revision===rev,updated.revision);
     assert.equal(await p.locator(".live-entry").inputValue(),"Keep this / draft");
     assert.equal(await p.locator(".island").count(),2);
+    assert.equal(await p.locator(".zoom").innerText(),"125%");
+    await dock("latest");
+    await p.click(".recap .light-action");
+    await p.locator(".recall-option").first().click();
+    await wait(".recall-feedback");
+    await p.click(".recall-card .story-done");
+    await wait(".recall-option");
     await dock("people");
     await p.fill(".feed-query input","Kit Copper");
     assert.deepEqual(await p.locator(".directory-row strong").allInnerTexts(),["Kit Copper","Robin Lantern"]);
     await dock("todos");
     await p.fill(".feed-query input","Bring telescope");
+    await p.click(".task-check");
+    await wait(".edit-confirm");
+    await p.click(".edit-confirm .light-action");
+    assert.equal(cli(["validate"]).revision,updated.revision);
     await p.click(".task-title");
     await p.click('[data-state="done"]');
     await p.click(".edit-confirm .light-action");
@@ -85,6 +136,7 @@ async function main(){
     assert(cli(["show","topics/garden/_summary.md"]).content.includes("- [ ] Bring telescope"));
     console.log("PASS Git ingestion, draft retention, cancel, completion, read-back, undo");
     await dock("map");
+    await p.click("#all-links");
     await p.waitForSelector("#map:visible");
     await p.locator("#map").focus();
     await p.keyboard.press("+");
@@ -129,14 +181,24 @@ async function main(){
     console.log("PASS note capture, offline browsing, explicit queue and reconnect");
     for(const width of [320,390,768,1024,1440]){
       await p.setViewportSize({width,height:780});
-      for(const view of ["today","todos","latest","capture","people","projects"]){
+      await dock("map");
+      assert(await p.locator("#overview").isVisible());
+      for(const view of ["todos","latest","capture","people","projects"]){
         await dock(view);
         assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),view+" overflows at "+width);
         assert(await p.locator("#imprint-panel").isVisible());
+        const details=await p.locator("#record").evaluate(r=>({
+          fits:r.scrollWidth<=r.clientWidth+1,room:r.clientWidth>=innerWidth-2
+        }));
+        assert(details.fits,view+" clips at "+width);
+        if (width<=850) {
+          assert(details.room,view+" does not use full width at "+width);
+          assert(!await p.locator("#imprint-rail").isVisible());
+        }
       }
     }
     assert.deepEqual(errors,[]);
-    console.log("PASS five viewport widths and all six dashboard views, no browser errors");
+    console.log("PASS five viewport widths, map, five sheets, no browser errors");
   } finally {await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{

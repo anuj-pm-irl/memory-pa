@@ -95,6 +95,10 @@ function indexSnapshot(data) {
   archiveMarkerCount = snapshot.entities.length + allMemories.filter(note => !note.entities.length).length;
 }
 indexSnapshot(JSON.parse($("data").textContent));
+if (snapshot.live) {
+  document.documentElement.classList.add("imprint-app");
+  document.body.classList.add("live-portal");
+}
 function baseName(name) {
   return name.replace(/\s+\([^)]*\)$/, "").trim();
 }
@@ -121,6 +125,7 @@ let entities = [], nodes = [], memories = [], trails = [];
 let selected = null, activeTrail = null, atlas = null, area = "";
 let recordTab = "facts", library = "entities";
 let imprintView = "";
+let directoryReturn = "";
 const acrossArchive = new Set();
 
 // Keep one route between every connected pair of groups at every zoom level.
@@ -156,6 +161,7 @@ function loadArea(topic, preferred = "", updating = false) {
   if (snapshot.archive?.explore) leaveOverview();
   if (imprintView && !updating) hideImprintView();
   area = topic;
+  if (!updating) directoryReturn="";
   if (atlas) {
     atlas.dispose();
     $("map").replaceWith(mapTemplate.cloneNode(true));
@@ -243,6 +249,7 @@ function loadArea(topic, preferred = "", updating = false) {
   drawLibrary();
   progress();
   if (initial) { atlas.focus(initial); renderRecord(); }
+  if (snapshot.live) refreshMapControls();
   atlas.frameStart(initial);
   if (snapshot.archive) {
     $("area").value = topic;
@@ -253,6 +260,7 @@ function loadArea(topic, preferred = "", updating = false) {
 }
 
 function openGuide() {
+  if (snapshot.live) return openFinder();
   if (imprintView) hideImprintView();
   if (compactGuide.matches) {
     $("workspace").classList.add("guide-open");
@@ -265,6 +273,7 @@ function openGuide() {
   $("search").focus();
 }
 function closeGuide() {
+  if (snapshot.live) { $("finder")?.close(); return; }
   const wasOpen = $("workspace").classList.contains("guide-open");
   $("workspace").classList.remove("guide-open");
   $("guide-toggle").setAttribute("aria-expanded", "false");
@@ -294,22 +303,32 @@ function progress() {
 function discover(node) {
   if (visited.has(node.id)) return;
   visited.add(node.id);
-  if (snapshot.live) saveTriage("visit:"+node.id,true);
+  if (snapshot.live) {
+    saveTriage("visit:"+node.id,true);
+    const target=$("imprint-rail").querySelector('[data-tool="discover"]');
+    const reward=element("span","discovery-reward","+10 XP");
+    target.querySelector(".discovery-reward")?.remove();
+    target.append(reward);
+    setTimeout(()=>reward.remove(),1600);
+  }
   node.pin.classList.add("visited");
   progress();
 }
 function setRecordVisible(visible) {
   $("record").hidden = !visible && !imprintView;
   $("workspace").classList.toggle("has-record", visible || Boolean(imprintView));
+  if (snapshot.live) updateCanvasMode();
 }
 function closeRecord() {
+  directoryReturn="";
   const pin = selected?.pin;
   selected = null;
   activeTrail = null;
   setRecordVisible(false);
   atlas.focus(null);
   markSelected();
-  if (pin) pin.focus({preventScroll: true});
+  if (pin && !snapshot.live) pin.focus({preventScroll: true});
+  else if (snapshot.live && !$("map").hidden) $("map").focus({preventScroll:true});
 }
 function tintArt(node) {
   const badge = element("span", "row-art");
@@ -359,12 +378,12 @@ function renderEntityFacts(query) {
     raw.append(AtlasArt.icon("arrow"));
     sources.append(cite, raw);
     const facts = factList(entry.facts, query, entry.fact_meta);
-    if (snapshot.archive) group.append(sources, facts);
+    if (snapshot.archive && !snapshot.live) group.append(sources, facts);
     else group.append(facts, sources);
     body.append(group);
   }
   const latest = selected.entries.find(entry => entry.note.summary);
-  if (latest && selected.factCount) {
+  if (latest && selected.factCount && !snapshot.live) {
     const preview = element("section", "source-preview");
     preview.append(element("span", "kicker", "Latest saved summary"), memoryCard(latest.note));
     body.append(preview);
@@ -409,7 +428,7 @@ function renderConnections() {
     return;
   }
   const records = visibleEntityRecords(selected);
-  body.append(...records.map(record => recordCard(record)));
+  if (!snapshot.live) body.append(...records.map(record => recordCard(record)));
   if (!selected.trails.length && !records.length) body.append(element("p", "empty", "No other entity shares a saved memory with this one."));
   const sorted = [...selected.trails].sort((a, b) =>
     b.records.length - a.records.length || b.notes.length - a.notes.length || counterpart(a, selected).name.localeCompare(counterpart(b, selected).name));
@@ -421,6 +440,9 @@ function renderConnections() {
     if (trail.records.length) copy.append(element("span", "row-meta", linkLabel(trail)));
     row.append(tintArt(other), copy, AtlasArt.icon("chevron"));
     body.append(row);
+  }
+  if (snapshot.live && records.length) {
+    body.append(sectionTitle("Related records","document"),...records.map(recordCard));
   }
 }
 function renderRecord(query = "", sourceId = "") {
@@ -455,8 +477,19 @@ function renderRecord(query = "", sourceId = "") {
   if (aliases.length) info.append(element("p", "alias", "Also recorded as " + aliases.join(", ")));
   info.append(element("p", "record-tally", quantity(selected.entries.length, "memory", "memories") + " · " + quantity(selected.trails.length, "connection")));
   head.replaceChildren(portrait, info, control("close", "Close entity details", closeRecord, "icon-button record-close"));
+  head.classList.toggle("has-return",Boolean(directoryReturn));
+  if (directoryReturn) {
+    const from=directoryReturn;
+    const back=actionButton(imprintViews[from].name,()=>{
+      showImprintView(from);
+      $("imprint-panel-body").querySelector(".feed-query input")?.focus({preventScroll:true});
+    },"directory-back text-button");
+    back.prepend(AtlasArt.icon("back"));
+    head.prepend(back);
+  }
   tabButtons($("record-tabs"), [["facts", "Facts", selected.factCount], ["memories", "Memories", selected.entries.length],
-    ["links", "Links", selected.trails.length + visibleEntityRecords(selected).length]], recordTab, changeRecordTab);
+    ["links", "Links", snapshot.live && selected.trails.length ? selected.trails.length :
+      selected.trails.length + visibleEntityRecords(selected).length]], recordTab, changeRecordTab);
   const body = $("record-body");
   body.replaceChildren();
   if (recordTab === "facts") renderEntityFacts(query);
@@ -483,7 +516,8 @@ function changeRecordTab(tab) {
   atlas.focus(selected);
   renderRecord();
 }
-function selectEntity(node, {move = true, discoverMarker = true, query = "", sourceId = "", keyboard = false} = {}) {
+function selectEntity(node, {move = true, discoverMarker = true, query = "", sourceId = "", keyboard = false, from = ""} = {}) {
+  directoryReturn = snapshot.live ? from : "";
   if (snapshot.archive?.explore) leaveOverview();
   closeGuide();
   if (imprintView && node.kind !== "memory") hideImprintView();
@@ -601,6 +635,10 @@ function setLibrary(value) {
   drawLibrary();
 }
 function drawLibrary() {
+  if (snapshot.live) {
+    if ($("finder")?.open) drawFinder();
+    return;
+  }
   const query = $("search").value.trim().toLocaleLowerCase();
   const noteHits = new Map();
   for (const note of memories) {
@@ -659,8 +697,10 @@ function configureArchive() {
   $("archive-name").textContent = snapshot.archive?.name || (snapshot.demo ? "The Avengers archive" : "Your memory archive");
   if (snapshot.archive) {
     document.title = snapshot.archive.name + " · Ember atlas";
-    document.querySelector(".product").textContent = [snapshot.archive.name,
-      snapshot.environment?.split(" · ")[0]].filter(Boolean).join(" · ");
+    const product = document.querySelector(".product");
+    product.textContent = snapshot.live ? [snapshot.environment?.split(" · ")[0],snapshot.live.read_only?"Read only":""].filter(Boolean).join(" · ") :
+      [snapshot.archive.name,snapshot.environment?.split(" · ")[0]].filter(Boolean).join(" · ");
+    product.title=snapshot.environment || "";
     $("archive-controls").hidden = false;
     $("coverage").hidden = false;
     $("coverage-text").textContent = snapshot.archive.coverage;
@@ -694,6 +734,7 @@ function leaveOverview() {
   overview.hidden = true;
   $("map").hidden = false;
   $("home-topics").setAttribute("aria-pressed","false");
+  if (snapshot.live) refreshMapControls();
 }
 function showOverview() {
   if (imprintView) hideImprintView();
@@ -701,10 +742,12 @@ function showOverview() {
   $("search").value = "";
   if (area) loadArea("");
   if (selected) closeRecord();
+  if (snapshot.live) setRecordVisible(false);
   drawLibrary();
   $("map").hidden = true;
   $("overview").hidden = false;
   $("home-topics").setAttribute("aria-pressed","true");
+  if (snapshot.live) refreshMapControls();
 }
 function openJourney(mode, pool, title) {
   closeGuide();
@@ -858,12 +901,24 @@ function startArchive() {
     $("journey-title").textContent="Discover";
     const body = $("journey-body");
     body.replaceChildren();
+    if(snapshot.live) {
+      const score=element("div","discovery-score");
+      const totals=element("div");
+      totals.append(element("strong","",visited.size+" of "+archiveMarkerCount+" explored"),
+        element("small","",visited.size*10+" XP · 10 XP for each new marker"));
+      const bar=element("progress");
+      bar.max=Math.max(archiveMarkerCount,1);
+      bar.value=visited.size;
+      bar.setAttribute("aria-label","Map explored");
+      score.append(AtlasArt.miniature("compass"),totals,bar);
+      body.append(score);
+    }
     function option(label, description, action) {
       const row = actionButton("",()=>{dialog.close(); action();},"journey-option");
       row.append(element("strong","",label),element("span","",description));
       body.append(row);
     }
-    option("Find a connection","Trace two markers through dated evidence",connectionFinder);
+    if(entities.length>1) option("Find a connection","Trace two markers through dated evidence",connectionFinder);
     const unseen = entities.filter(n=>!visited.has(n.id) && n.trails.length);
     if (unseen.length) option("Follow a new connection",unseen.length+" unexplored markers with links",()=>{
       const node = unseen[Math.floor(Math.random()*unseen.length)];
@@ -871,11 +926,12 @@ function startArchive() {
       showTrail(node.trails.find(t=>t.records.length) || node.trails[0]);
     });
     const questions = memories.filter(n=>(recordsByNote.get(n.id)||[]).some(pendingReview));
-    option("Open questions",questions.length+" notes with unresolved reviews",()=>openJourney("questions",questions,"Open questions"));
+    if (questions.length) option("Open questions",quantity(questions.length,"note")+" with unresolved reviews",()=>openJourney("questions",questions,"Open questions"));
     const tasks = memories.filter(n=>n.actions.some(a=>a.status==="open"));
-    option("Revisit commitments",tasks.length+" notes with tasks marked open at capture",()=>openJourney("tasks",tasks,"Open at capture"));
+    if (tasks.length) option("Revisit commitments",quantity(tasks.length,"note")+" with tasks marked open at capture",()=>openJourney("tasks",tasks,"Open at capture"));
     const early = memories.slice(Math.floor(memories.length/2));
-    option("Rediscover an earlier note","Draw from the older half of this area",()=>openMemory(early[Math.floor(Math.random()*early.length)]));
+    if (!early.length) body.append(element("p","empty","Add a note to start exploring."));
+    if (early.length) option("Rediscover an earlier note","Draw from the older half of this area",()=>openMemory(early[Math.floor(Math.random()*early.length)]));
     dialog.showModal();
   },"atlas-nav");
   const nav=element("div","archive-nav");
@@ -892,10 +948,14 @@ function startArchive() {
   body.id="journey-body";
   dialog.append(header,body);
   document.body.append(dialog);
+  if (snapshot.live) {
+    mountCanvas(nav, home, timeline, explore);
+  }
   buildOverview();
   showOverview();
 }
 function buildOverview() {
+  if (snapshot.live) return buildTopicCanvas();
   $("overview")?.remove();
   const overview=element("section","overview");
   overview.id="overview";

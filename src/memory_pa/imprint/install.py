@@ -1,5 +1,6 @@
 """A data-free, versioned UI bundle. Never evaluate code from a memory store."""
 
+from base64 import b64encode
 from functools import lru_cache
 from importlib.metadata import version
 from importlib.resources import files
@@ -27,6 +28,16 @@ managed files. Preview upgrades with `memory-pa upgrade --json` before applying.
 
 
 @lru_cache
+def brand() -> str:
+    return (
+        files("memory_pa.atlas")
+        .joinpath("imprint.svg")
+        .read_text(encoding="utf-8")
+        .strip()
+    )
+
+
+@lru_cache
 def template() -> str:
     package = files("memory_pa")
     html = package.joinpath("board.html").read_text(encoding="utf-8")
@@ -34,15 +45,20 @@ def template() -> str:
         "board.css",
         "markers.js",
         "map.js",
+        "canvas.js",
         "reader.js",
         "guide.js",
         "imprint.js",
+        "canvas.css",
         "live.css",
         "live.js",
     ):
         content = package.joinpath("atlas", name).read_text(encoding="utf-8")
         html = html.replace(f"__INLINE_{name}__", content)
-    return html
+    objects = package.joinpath("atlas", "objects.webp").read_bytes()
+    return html.replace("__IMPRINT_MARK__", brand()).replace(
+        "__OBJECTS_WEBP__", b64encode(objects).decode("ascii")
+    )
 
 
 def bundle() -> dict[str, bytes]:

@@ -25,25 +25,57 @@ from ..errors import (
 )
 from ..files import parse_json
 from .index import encode, exclusive
-from .install import template
+from .install import brand, template
 
-BLOCKED = """<!doctype html><meta charset="utf-8"><title>Imprint · Check memory</title>
-<body style="font:17px system-ui;margin:10%;color:#204338;background:#f7f9f1">
-<h1>Check your workspace</h1>
-<p>Imprint could not verify this memory. Check the selected store and app version, then reopen Imprint.</p>
-<code>memory-pa validate --json</code></body>"""
-
-LANDING = """<!doctype html><meta charset="utf-8"><title>Imprint · Connect</title>
+CONNECT = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Imprint · __TITLE__</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-body{margin:0;display:grid;min-height:100svh;place-items:center;background:radial-gradient(at 70% 20%,#d5ece2,transparent 60%),#f7f6ee;color:#20392f;font:16px/1.5 system-ui}
-main{width:min(340px,75vw);padding:36px;border-radius:32px;background:#ffffffd6;box-shadow:0 18px 64px #23463812}
-h1{letter-spacing:-1.7px;margin:0}p{color:#425c51}button{background:#165b47;color:white;border:none;border-radius:30px;padding:13px 20px;font:600 15px system-ui;cursor:pointer;width:100%}
-button:disabled{opacity:.65}strong{display:block;font-size:30px;letter-spacing:5px;text-align:center;margin:15px}
-</style>
-<main><h1>Imprint</h1><p id="help" role="status">__HELP__</p>
-<strong id="code"></strong><button __HIDDEN__>Unlock with Mac</button></main>
-<script>
+*{box-sizing:border-box}body{margin:0;display:grid;min-height:100svh;place-items:center;color:#222227;
+font:16px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+letter-spacing:-.18px;background:radial-gradient(circle,#79647622 .82px,transparent 1px) 0 0/23px 23px,
+radial-gradient(ellipse at 42% 21%,#ffe6e9a8,transparent 48%),radial-gradient(ellipse at 72% 80%,#e8eafa,transparent 45%),#faf9f7}
+main{width:min(400px,92vw);text-align:center;position:relative;isolation:isolate;
+background:linear-gradient(145deg,#fffffff5,#ffffffbf);backdrop-filter:blur(26px);border:1px solid white;
+border-radius:36px;padding:clamp(26px,5vw,44px) clamp(22px,4vw,38px) 31px;
+box-shadow:0 22px 75px #31233813,0 2px 6px #2515350c,inset 0 0 1px white}
+.mark{color:white;display:grid;place-items:center;width:75px;height:75px;margin:0 auto 25px;border-radius:33%;
+background:radial-gradient(ellipse at 32% 10%,#ff9783,transparent 64%),linear-gradient(140deg,#ff646d,#ea115a);
+box-shadow:inset 0 2px 2px #ffffff80,inset 0 -3px 6px #ab10392b,0 9px 18px #de164a29}
+svg{width:68%;filter:drop-shadow(0 1px 1px #8c163b27)}
+h1{letter-spacing:-.045em;font-weight:690;font-size:31px;line-height:1.16;margin:0}p{color:#5b5b62;margin:12px auto 24px}
+button{background:linear-gradient(120deg,#ff4d63,#e92058);color:white;border:0;border-radius:26px;
+padding:15px 20px;font:600 16px system-ui;cursor:pointer;width:100%;letter-spacing:-.2px}
+button:hover{background:#dd2053}button:disabled{opacity:.67;cursor:wait}button:focus-visible{outline:3px solid #2172de;outline-offset:3px}
+strong:not(:empty),code{display:block;font:600 29px ui-monospace,monospace;letter-spacing:5px;background:#2726350a;
+border-radius:14px;padding:12px;margin:17px auto}
+code{font-size:14px;letter-spacing:0;user-select:all;overflow-wrap:anywhere}
+small{display:block;color:#686871;font-size:13px;margin-top:20px}
+</style></head><body><main><div class="mark">__MARK__</div><h1>__HEADING__</h1>
+<p id="help" role="status">__HELP__</p>__ACTION__</main>""".replace("__MARK__", brand())
+
+BLOCKED = (
+    CONNECT.replace("__TITLE__", "Check memory")
+    .replace("__HEADING__", "Check your workspace")
+    .replace(
+        "__HELP__",
+        "Imprint couldn’t verify this memory. Check the selected store and app version, "
+        "then reopen Imprint.",
+    )
+    .replace("__ACTION__", "<code>memory-pa validate --json</code>")
+    + "</body></html>"
+)
+
+LANDING = (
+    CONNECT.replace("__TITLE__", "Connect")
+    .replace("__HEADING__", "Imprint")
+    .replace(
+        "__ACTION__",
+        '<strong id="code" aria-live="polite"></strong>'
+        "<button __HIDDEN__>Unlock with Mac</button>__COMMAND__"
+        "<small>Private to this computer</small>",
+    )
+    + """<script>
 const help=document.querySelector("#help"), button=document.querySelector("button");
 async function send(path,data){
  const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
@@ -58,6 +90,7 @@ async function enter(path,data){
 }
 button.onclick=async()=>{
  button.disabled=true;
+ button.textContent="Waiting for your Mac…";
  try{
    const {challenge,code}=await send("/challenge",{});
    document.querySelector("#code").textContent=code;
@@ -66,15 +99,21 @@ button.onclick=async()=>{
  }catch{
    document.querySelector("#code").textContent="";
    help.textContent="Unlock didn’t finish. Check the Mac prompt and try again.";
+   button.textContent="Try again";
    button.disabled=false;
  }
 };
 if(location.hash){
  const key=location.hash.slice(1);
  history.replaceState(null,"","/");
- enter("/session",{key}).catch(()=>{help.textContent="Session expired. Reopen Imprint or unlock again.";});
+ button.disabled=true;
+ enter("/session",{key}).catch(()=>{
+   button.disabled=false;
+   help.textContent=button.hidden?"Session expired. Run the command again.":"Session expired. Unlock again to continue.";
+ });
 }
-</script>"""
+</script></body></html>"""
+)
 
 
 def mac_helper():
@@ -208,11 +247,14 @@ class Handler(BaseHTTPRequestHandler):
                 help_text = (
                     "Use Touch ID or your Mac password to open your private workspace."
                     if enabled
-                    else "Run memory-pa imprint in Terminal on this computer to sign in."
+                    else "Open Terminal on this computer and run this command to sign in."
                 )
                 return self.respond(
-                    LANDING.replace("__HELP__", help_text).replace(
-                        "__HIDDEN__", "" if enabled else "hidden"
+                    LANDING.replace("__HELP__", help_text)
+                    .replace("__HIDDEN__", "" if enabled else "hidden")
+                    .replace(
+                        "__COMMAND__",
+                        "" if enabled else "<code>memory-pa imprint</code>",
                     ),
                     html=True,
                 )

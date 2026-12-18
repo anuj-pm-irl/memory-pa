@@ -15,6 +15,15 @@ const AtlasArt = (() => {
     cream: ["#fffdf0", "#eee7cf", "#c8bba3"]
   };
   const controls = {
+    network: '<circle cx="5" cy="15" r="2.7"/><circle cx="18.5" cy="17.5" r="2.7"/><circle cx="13" cy="5.5" r="3"/><path d="m7 13 4-5m3 0 3 7M8 15.5l8 1.5"/>',
+    layers: '<path d="m12 3 10 5-10 5L2 8zM2.5 12l9.5 5 9.5-5M2.5 16l9.5 5 9.5-5"/>',
+    latest: '<path d="M3 12a9 9 0 1 0 2-5.65L3 8.5m0-5v5h5M12 7v5l3.5 2"/>',
+    create: '<path d="M5 12h14M12 5v14"/>',
+    star: '<path d="m12 2 3.05 6.28 6.95 1-5 4.94 1.18 6.9L12 17.9l-6.18 3.22L7 14.22 2 9.28l6.95-1z"/>',
+    down: '<path d="m6 9 6 6 6-6"/>',
+    settings: '<path d="M3 7h9m4 0h5M3 17h4m4 0h10"/><circle cx="14" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/>',
+    list: '<path d="M8 6h13m-13 6h13M8 18h13M3 6h.1M3 12h.1M3 18h.1" stroke-width="2"/>',
+    timeline: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 13h2m4 0h2M8 16h2"/>',
     book: '<path d="M3 4.5c3.4-.9 6.3-.3 9 1.7 2.7-2 5.6-2.6 9-1.7v14c-3.4-.9-6.3-.3-9 1.7-2.7-2-5.6-2.6-9-1.7zM12 6.2v14"/>',
     map: '<path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16"/>',
     compass: '<circle cx="12" cy="12" r="9"/><path d="m16.5 7.5-3 6-6 3 3-6z"/>',
@@ -137,7 +146,7 @@ const AtlasArt = (() => {
     node.color = colors[index];
     node.initials = "";
     if (!custom && !semantic && node.kind !== "memory") {
-      const shortName = node.name.replace(/\s*\(\d{4}-\d{2}-\d{2}[^)]*\)\s*$/u, "").trim() || node.name;
+      const shortName = (node.groupedReference || node.name).replace(/\s*\(\d{4}-\d{2}-\d{2}[^)]*\)\s*$/u, "").trim() || node.name;
       const words = shortName.split(/\s+/u);
       const first = Array.from(words[0]);
       const initials = words.length > 1 ? [first[0], Array.from(words.at(-1))[0]] : first.slice(0, 2);
@@ -160,7 +169,48 @@ const AtlasArt = (() => {
     svg.append(use);
     return svg;
   }
+  // The sprite is packaged locally. Initials identify people without inventing portraits.
+  const objects = ["drafting","robot","leaf","book","terminal","folio","studio","desk",
+    "topic","folder","company","project","event","location","compass","reward"];
+  function miniature(glyph) {
+    const index = Math.max(0, objects.indexOf(glyph));
+    const art = document.createElement("span");
+    art.className = "art miniature";
+    art.dataset.glyph = glyph;
+    art.setAttribute("aria-hidden","true");
+    art.style.backgroundPosition = (index % 4 * 100 / 3) + "% " + (Math.floor(index / 4) * 100 / 3) + "%";
+    return art;
+  }
+  function topicArt(topic) {
+    const glyph = snapshot.archive?.icons?.[topic] || objectEmblem(topic.replaceAll("-", " "));
+    return miniature(objects.includes(glyph) ? glyph : "folder");
+  }
   function artwork(node) {
+    if (document.documentElement.classList.contains("imprint-app")) {
+      if (node.kind === "event") {
+        const date=node.name.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0] || node.entries?.[0]?.note.date;
+        if (date && !isNaN(Date.parse(date))) {
+          const calendar=document.createElement("span");
+          calendar.className="art day-tile";
+          const [day,month]=dateLabel(date).split(" ");
+          calendar.append(element("small","",month),element("span","",day));
+          calendar.setAttribute("aria-label",dateLabel(date));
+          return calendar;
+        }
+      }
+      if (node.kind === "person" && node.initials) {
+        const art = document.createElement("span");
+        art.className = "art monogram";
+        art.setAttribute("aria-hidden","true");
+        art.style.setProperty("--tint", node.color);
+        art.textContent = node.initials;
+        if (objects.includes(node.badge?.glyph)) art.append(miniature(node.badge.glyph));
+        return art;
+      }
+      const glyph = node.kind === "memory" ? "book" :
+        node.kind === "company" && objects.includes(node.badge?.glyph) ? node.badge.glyph : node.glyph;
+      if (objects.includes(glyph)) return miniature(glyph);
+    }
     const svg = drawing("art-" + node.glyph, "0 0 80 80", "art");
     svg.style.setProperty("--token-color", node.color);
     if (node.initials) {
@@ -190,5 +240,5 @@ const AtlasArt = (() => {
     }
     return svg;
   }
-  return { decorate, artwork, icon: name => drawing("ui-" + name, "0 0 24 24", "icon") };
+  return { decorate, artwork, miniature, topicArt, icon: name => drawing("ui-" + name, "0 0 24 24", "icon") };
 })();
