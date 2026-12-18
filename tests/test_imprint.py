@@ -285,6 +285,30 @@ class PortalTests(StoreCase):
         finally:
             client.close()
 
+    def test_mac_unlock_needs_local_approval_and_one_use_challenge(self):
+        self.portal.helper = "/fictional/helper"
+        self.assertIn("Use Touch ID", self.request()[2])
+        self.assertEqual(self.request("/connected")[0], 403)
+        with patch("memory_pa.imprint.server.subprocess.run") as run:
+            self.assertEqual(self.request("/challenge", {}, Origin="null")[0], 403)
+            self.assertEqual(self.request("/unlock", {})[0], 403)
+            run.assert_not_called()
+            for result in [1, 0]:
+                challenge = json.loads(self.request("/challenge", {})[2])
+                run.return_value.returncode = result
+                status, headers, _ = self.request("/unlock", challenge)
+                run.assert_called_with(
+                    [self.portal.helper, challenge["code"]], timeout=60, capture_output=True
+                )
+                self.assertEqual(self.request("/unlock", challenge)[0], 403)
+                if result:
+                    self.assertEqual(status, 403)
+                    self.assertNotIn("Set-Cookie", headers)
+                else:
+                    cookie = headers["Set-Cookie"].split(";")[0]
+                    self.assertEqual(self.request("/connected", Cookie=cookie)[0], 200)
+                    self.assertIn("Rainy Robot", self.request("/", Cookie=cookie)[2])
+
     def test_session_and_write_boundary(self):
         self.assertNotIn("Rainy Robot", self.request()[2])
         self.assertEqual(self.request("/state")[0], 403)

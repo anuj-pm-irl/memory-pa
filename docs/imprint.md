@@ -103,3 +103,17 @@ A store that uses the standard format can implement the [storage adapter](storag
 A workspace with an existing schema can install a separate Python package registered under the `memory_pa.imprint_backends` entry point group. The entry point name is a distinct URL scheme. It receives the selected store, branch and profile. The built-in schemes are reserved. The portal never installs an adapter out of a data repository.
 
 Implement the [backend protocol](../src/memory_pa/imprint/backend.py). Return a validated projection with stable workspace and document IDs, a revision that changes with the view, approved source links and the supported capture types. Apply changes conditionally against that revision, verify the affected records and return the written revision. Raise `Conflict` on a concurrent change, `Unavailable` on a temporary read failure and `UncertainWrite` when a commit might have succeeded. Optional hooks include `verify(view, command)`, `validate()` and `upgrade(apply=..., if_revision=...)`. A private adapter owns its format, workflow checks and privacy policy.
+
+## Optional Mac sign-in
+
+For the local review build, you can enable device authentication on a Mac with the command line developer tools. Compile the included helper from the trusted product checkout and set its absolute path in the environment that starts Imprint.
+
+```sh
+mkdir -p "$HOME/.memory-pa"
+clang -fobjc-arc -framework Foundation -framework LocalAuthentication src/memory_pa/imprint/unlock.m -o "$HOME/.memory-pa/Unlock"
+export MEMORY_PA_MAC_UNLOCK="$HOME/.memory-pa/Unlock"
+"$MEMORY_PA_MAC_UNLOCK" check
+memory-pa service start --json
+```
+
+Open the displayed loopback URL and choose **Unlock with Mac**. Approve the system prompt only when the six digits match the page. macOS handles authentication. The portal receives the result. A cancelled or expired request requires a fresh attempt. Stop the service to end the session. Keep the helper in a directory only you can modify.

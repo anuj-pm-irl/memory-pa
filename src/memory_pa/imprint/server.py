@@ -6,6 +6,8 @@ import hmac
 import json
 import os
 import secrets
+import subprocess
+import sys
 import threading
 import time
 import webbrowser
@@ -32,19 +34,59 @@ BLOCKED = """<!doctype html><meta charset="utf-8"><title>Imprint · Check memory
 <code>memory-pa validate --json</code></body>"""
 
 LANDING = """<!doctype html><meta charset="utf-8"><title>Imprint · Connect</title>
-<body style="font:17px system-ui;margin:10%;color:#204338;background:#f7f9f1">
-<h1>Imprint</h1><p id="help">Open the private launcher from memory-pa on this computer.</p>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{margin:0;display:grid;min-height:100svh;place-items:center;background:radial-gradient(at 70% 20%,#d5ece2,transparent 60%),#f7f6ee;color:#20392f;font:16px/1.5 system-ui}
+main{width:min(340px,75vw);padding:36px;border-radius:32px;background:#ffffffd6;box-shadow:0 18px 64px #23463812}
+h1{letter-spacing:-1.7px;margin:0}p{color:#425c51}button{background:#165b47;color:white;border:none;border-radius:30px;padding:13px 20px;font:600 15px system-ui;cursor:pointer;width:100%}
+button:disabled{opacity:.65}strong{display:block;font-size:30px;letter-spacing:5px;text-align:center;margin:15px}
+</style>
+<main><h1>Imprint</h1><p id="help" role="status">__HELP__</p>
+<strong id="code"></strong><button __HIDDEN__>Unlock with Mac</button></main>
 <script>
-if(location.hash){
-  const key=location.hash.slice(1);
-  history.replaceState(null,"","/");
-  fetch("/session",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({key})}).then(r=>{
-      if(r.ok) location.reload();
-      else document.querySelector("#help").textContent="Session expired. Run memory-pa imprint again.";
-    });
+const help=document.querySelector("#help"), button=document.querySelector("button");
+async function send(path,data){
+ const r=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+ if(!r.ok)throw Error();
+ return r.json();
 }
-</script></body>"""
+async function enter(path,data){
+ await send(path,data);
+ const state=await fetch("/connected");
+ if(!state.ok)throw Error();
+ location.replace("/");
+}
+button.onclick=async()=>{
+ button.disabled=true;
+ try{
+   const {challenge,code}=await send("/challenge",{});
+   document.querySelector("#code").textContent=code;
+   help.textContent="Approve the Mac prompt only if it shows this number.";
+   await enter("/unlock",{challenge});
+ }catch{
+   document.querySelector("#code").textContent="";
+   help.textContent="Unlock didn’t finish. Check the Mac prompt and try again.";
+   button.disabled=false;
+ }
+};
+if(location.hash){
+ const key=location.hash.slice(1);
+ history.replaceState(null,"","/");
+ enter("/session",{key}).catch(()=>{help.textContent="Session expired. Reopen Imprint or unlock again.";});
+}
+</script>"""
+
+
+def mac_helper():
+    path = os.getenv("MEMORY_PA_MAC_UNLOCK")
+    if sys.platform != "darwin" or not path or not Path(path).is_absolute():
+        return None
+    try:
+        if subprocess.run([path, "check"], timeout=5, capture_output=True).returncode == 0:
+            return path
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return None
 
 
 def save_private(path: Path, text: str):
@@ -68,6 +110,9 @@ class Portal(ThreadingHTTPServer):
         self.interval = interval or engine.backend.interval
         self.stopping = threading.Event()
         self.syncing = threading.Event()
+        self.helper = mac_helper()
+        self.unlock_lock = threading.Lock()
+        self.challenges = {}
         self.key = secrets.token_urlsafe(32)
         super().__init__(("127.0.0.1", port), Handler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
@@ -159,8 +204,21 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path)
         if not self.authorized():
             if self.path == "/":
-                return self.respond(LANDING, html=True)
+                enabled = bool(self.server.helper)
+                help_text = (
+                    "Use Touch ID or your Mac password to open your private workspace."
+                    if enabled
+                    else "Run memory-pa imprint in Terminal on this computer to sign in."
+                )
+                return self.respond(
+                    LANDING.replace("__HELP__", help_text).replace(
+                        "__HIDDEN__", "" if enabled else "hidden"
+                    ),
+                    html=True,
+                )
             return self.respond({}, 403)
+        if self.path == "/connected":
+            return self.respond({})
         status = self.server.state()
         if path.path == "/state":
             if status["health"] != "blocked":
@@ -192,6 +250,34 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(template().replace("__BOARD_DATA__", data), html=True)
         return self.respond({}, 404)
 
+    def mac_unlock(self, req):
+        server = self.server
+        if not server.unlock_lock.acquire(blocking=False):
+            return self.respond({}, 409)
+        try:
+            now = time.monotonic()
+            server.challenges = {k: v for k, v in server.challenges.items() if v[0] > now}
+            if self.path == "/challenge":
+                if len(server.challenges) >= 16:
+                    return self.respond({}, 429)
+                challenge = secrets.token_urlsafe(32)
+                code = f"{secrets.randbelow(1000000):06d}"
+                server.challenges[challenge] = (now + 60, code)
+                return self.respond({"challenge": challenge, "code": code})
+            token = req.get("challenge")
+            pair = server.challenges.pop(token, None) if isinstance(token, str) else None
+            if not pair:
+                return self.respond({}, 403)
+            try:
+                result = subprocess.run([server.helper, pair[1]], timeout=60, capture_output=True)
+            except (OSError, subprocess.TimeoutExpired):
+                return self.respond({}, 503)
+            if result.returncode:
+                return self.respond({}, 403)
+            return self.respond({}, cookie=True)
+        finally:
+            server.unlock_lock.release()
+
     def do_POST(self):
         if (
             not self.valid_host()
@@ -206,6 +292,8 @@ class Handler(BaseHTTPRequestHandler):
             req = parse_json(self.rfile.read(length), "edit")
             if not isinstance(req, dict):
                 return self.respond({}, 400)
+            if self.server.helper and self.path in {"/challenge", "/unlock"}:
+                return self.mac_unlock(req)
             if self.path == "/session" and _same(req.get("key"), self.server.key):
                 return self.respond({}, cookie=True)
             if self.path == "/stop" and _same(req.get("key"), self.server.key):
