@@ -399,6 +399,10 @@
 .live-portal .review-evidence small {font-size:13px;line-height:1.45;color:var(--muted)}
 .live-portal .review-evidence .light-action {margin-left:auto;min-height:38px}
 .live-portal .review-cta {margin:8px var(--pad)}
+.live-portal .inventory-gaps {margin:12px 0;font-size:14px}
+.live-portal .inventory-gaps summary {font-weight:590;cursor:pointer;line-height:1.55}
+.live-portal .inventory-gaps .activity-row {width:100%;padding:12px 0}
+.live-portal .inventory-gaps .activity-copy strong {font-size:15px;overflow-wrap:anywhere}
 .live-portal .person-review>.text-button {margin-bottom:10px}
 .live-portal .person-review>summary {list-style:none}
 .live-portal .person-review summary strong {min-width:0}

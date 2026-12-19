@@ -377,7 +377,13 @@ if (snapshot.live && location.protocol === "http:") {
           ()=>showPeopleFilter("review"),"text-button"));
       }
       if (people?.without_name_inventory) {
-        box.append(element("p","",quantity(people.without_name_inventory,"note")+" without a name inventory. Search still checks their text."));
+        const gaps=allMemories.filter(n=>n.needs_name_inventory).sort(newest);
+        const inventory=element("details","inventory-gaps");
+        inventory.append(element("summary","",quantity(gaps.length,"note")+" without a name inventory"),
+          element("p","","Search still checks the full text. Open a note to review its original wording."));
+        for (const n of gaps) inventory.append(activityRow(n.title,dateLabel(n.date)+" · "+topicLabel(n.topic),
+          "",()=>openPanelNote(n,null,{view:"raw"})));
+        box.append(inventory);
       }
       if (c?.exact) box.append(element("p","",quantity(c.exact,"task")+" linked by exact wording, topic and date."));
       w.append(box);

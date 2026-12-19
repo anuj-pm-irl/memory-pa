@@ -25,7 +25,9 @@ def quoted(name, text):
         start = i + 1
         if (i and _word(text[i - 1])) or (j < len(text) and _word(text[j])):
             continue
-        if j + 1 < len(text) and text[j] == "." and text[j + 1].isalpha():
+        if j + 1 < len(text) and text[j] in ".+-‐‑" and text[j + 1].isalnum():
+            continue
+        if i >= 2 and text[i - 1] in ".+-‐‑" and text[i - 2].isalnum():
             continue
         return True
     return False
@@ -74,7 +76,7 @@ def proposed_people(proposal):
 
 # Narrow role patterns flag likely omissions. The complete original stays searchable.
 _ROLES = re.compile(
-    r"(?im)^[ \t>*#-]*(participants?|attendees?|owners?(?: requested)?|assignees?)"
+    r"(?im)(?:^[ \t>*#-]*|[.;—][ \t]+)(participants?|attendees?|owners?(?: requested)?|assignees?)"
     r"[ \t]*:([^\n;|]{1,400})"
 )
 _REQUEST = re.compile(r"(?i)\b(?:asked|assigned|invited)[ \t]+([^\n.;:!?]{2,130}?)[ \t]+to\b")

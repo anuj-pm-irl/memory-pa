@@ -60,6 +60,8 @@ class People(unittest.TestCase):
             ("मीर", "मीरा"),
             ("Mia", "Mia@example.org"),
             ("Mia", "https://example.org/Mia"),
+            ("Mia", "Mia+inbox@example.org"),
+            ("Mia", "Mia-Lou"),
             ("Mia", "No matching name"),
             ("Team #1", "Team #1"),
             ("Name\nTwo", "Name\nTwo"),
@@ -91,6 +93,12 @@ class People(unittest.TestCase):
         self.assertEqual(len(after.entities[person_id]["mentions"]), 2)
         proposal["entities"] = [{"kind": "person", "name": "Arlo", "distinct": True}]
         self.assertEqual(len(Workspace(before.prepare(proposal).files).entities), 2)
+
+    def test_owner_in_a_sentence_is_visible_without_a_person_record(self):
+        memory = self.capture("Plan the review. Owners requested: Lina and Jai; no date set.")
+        note = workspace_snapshot(memory, writable=True)["notes"][0]
+        self.assertEqual([r["name"] for r in note["people_review"]], ["Lina", "Jai"])
+        self.assertTrue(all(r["can_create"] for r in note["people_review"]))
 
     def test_roles_without_checklist_are_suggestions_only(self):
         memory = self.capture(

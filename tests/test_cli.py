@@ -85,6 +85,9 @@ class CLITests(unittest.TestCase):
         self.assertEqual(report["unlinked"], 1)
         self.assertEqual(report["review"][0]["source_id"], saved["source_id"])
         self.assertEqual(report["review"][0]["name"], "Zoya")
+        status = json.loads(self.call("validate", "--json"))
+        self.assertEqual(status["people_coverage"]["new_names"], 1)
+        self.assertFalse(report["inventory_gaps"])
         self.assertEqual(self.preview(draft)["status"], "duplicate")
         self.assertEqual(json.loads(self.call("people", "--json")), report)
 

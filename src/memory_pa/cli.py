@@ -107,6 +107,13 @@ def _action_review(proposal, source):
     return warnings
 
 
+def _coverage_line(counts):
+    return (
+        f"{counts['people']} profiles. {counts['unlinked']} unlinked name references. "
+        "Run memory-pa people --json for details."
+    )
+
+
 def _people(args, board, revision):
     if "people_coverage" not in board:
         raise MemoryPAError("This workspace needs an adapter with people coverage.")
@@ -116,11 +123,13 @@ def _people(args, board, revision):
         for item in n.get("people_review", [])
     ]
     counts = board["people_coverage"]
+    unchecked = [n["note"] for n in board["notes"] if n.get("needs_name_inventory")]
     _output(
         args,
-        {"revision": revision, **counts, "review": rows},
+        {"revision": revision, **counts, "review": rows, "inventory_gaps": unchecked},
         [
             f"{counts['people']} profiles. {len(rows)} name references need review.",
+            *(f"{path} · Missing name inventory" for path in unchecked),
             *(f"{r['note']} · {r['name']} · {r['role']}" for r in rows),
         ],
     )
@@ -380,7 +389,10 @@ def _dispatch(args):
                 result = operation()
             if result["status"] == "upgraded":
                 notify(selection)
-            _output(args, result, [result["status"], *result.get("files", [])])
+            lines = [result["status"], *result.get("files", [])]
+            if args.command == "validate" and result.get("people_coverage"):
+                lines.append(_coverage_line(result["people_coverage"]))
+            _output(args, result, lines)
             return
     store = open_storage(selection.store, selection.git_branch, aws_profile=selection.aws_profile)
     head = store.read()
@@ -440,6 +452,7 @@ def _dispatch(args):
         else:
             sys.stdout.buffer.write(content)
     elif args.command == "validate":
+        counts = workspace_snapshot(workspace)["people_coverage"]
         _output(
             args,
             {
@@ -449,9 +462,11 @@ def _dispatch(args):
                 "format_version": 1,
                 "notes": len(workspace.sources),
                 "entities": len(workspace.entities),
+                "people_coverage": counts,
             },
             [
-                f"Workspace is valid. {len(workspace.sources)} notes and {len(workspace.entities)} entities."
+                f"Workspace is valid. {len(workspace.sources)} notes and {len(workspace.entities)} entities.",
+                _coverage_line(counts),
             ],
         )
     elif args.command == "export":
