@@ -1,4 +1,10 @@
-# README comic
+# Imprint screenshots
+
+The [profile](imprint-person.png), [connections map](imprint-map.png), [briefing](imprint-latest.png), [to-dos](imprint-tasks.png), [confirmation](imprint-confirm.png) and [original text](imprint-source.png) show the running portal with the [fictional archive](../../examples/workspace/index.md). These are screenshots from a disposable writable store. The temporary `memory-pa imprint --demo` session is read-only.
+
+To refresh them, follow the [browser test setup](../../CONTRIBUTING.md), then run `node tests/imprint_screenshots.cjs NEW_OUTPUT_FOLDER` from the project root. Review the images before replacing these files. Never use your configured workspace or a browser profile containing personal data for screenshots.
+
+## README comic
 
 [The menu-card mission](save-ask-answer.gif) tells the story in three panels. Tony asks JARVIS to send a reminder, JARVIS checks the June 7 task, and Happy gets a message about the June 20 dry run. The dialogue and send are fictional. The assignment comes from the archive. [Still version](stark-archive-comic.png) · [Original note](../../examples/workspace/topics/field-kitchen/breakfast-in-a-blackout-2032-06-07.md#source-text)
 

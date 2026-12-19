@@ -1,19 +1,26 @@
 # memory-pa
 
-**Power your agents with long-term memory.** Let an agent pick up a task in a new chat with the context it needs to act.
+**Give your agents a shared memory you can open, check and edit.** Save a meeting once. In a new chat, ask who took an action, open the original passage and mark the task done. The next agent sees the update in the same workspace.
 
-Start with the assistant you already use and a folder on your computer. Search runs locally over plain Markdown and JSON, and memory-pa updates the topic index and summaries with each save. You can also use private GitHub or S3 for a workspace your agents can share.
+[Set up in chat](#start-in-chat) · [Upgrade an existing workspace](#update-in-chat) · [Explore Imprint](docs/imprint.md) · [Release notes](https://github.com/anuj-pm-irl/memory-pa/releases/tag/v0.2.0)
 
-## From memory to action
+<img src="docs/media/imprint-person.png" width="900" alt="Imprint shows Happy Hogan connected to Sam Wilson and the Field Kitchen. His profile lists three dated facts, each linked to its original note.">
 
-On June 19, Tony Stark says, “JARVIS, remind whoever’s bringing the sample menu cards.” JARVIS opens the June 7 field kitchen note, finds the assignment and due date, then messages Happy Hogan about the June 20 dry run.
+*The fictional Stark Archive in Imprint. Choose a fact to open the [original text](docs/media/imprint-source.png) or follow a line to see why two records are connected.*
 
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/stark-archive-comic.png">
-  <img src="docs/media/save-ask-answer.gif" width="780" alt="Three-panel Stark Archive comic. Iron Man asks JARVIS to remind whoever is bringing the sample menu cards. JARVIS opens the June 7 note and finds Happy Hogan’s assignment. JARVIS sends Happy a reminder for the June 20 dry run.">
-</picture>
+## What’s new in v0.2.0
 
-memory-pa gives the agent the evidence. The agent uses its connected messaging tool for an authorized send. The fictional demo replays the lookup and previews the reminder. [Read the source note](examples/workspace/topics/field-kitchen/breakfast-in-a-blackout-2032-06-07.md#source-text) · [Browse the 18-note Stark Archive](examples/workspace/index.md)
+| In Imprint | What you can do |
+| --- | --- |
+| [Interactive map](docs/media/imprint-map.png) | Zoom from topics into people and projects. Open a link to distinguish a recorded relationship from two names in the same note. |
+| [Latest](docs/media/imprint-latest.png) | Catch up on five recent notes, expand decisions and tasks, or try a short recall exercise. Open **All notes** for the full history. |
+| [To-dos](docs/media/imprint-tasks.png) | Open the source, review a change and [save it to memory](docs/media/imprint-confirm.png). Your agent sees the updated status. The original passage stays intact. |
+| [People](docs/imprint.md#explore-your-memory) | Search names, saved spellings and original text, even when a profile is missing. Check **People → Review** before creating a cited profile. |
+| [Live updates](docs/imprint.md) | Imprint checks your local folder, private Git branch or S3 store while it runs. Review pending edits and sync issues from the status button. |
+
+**For agents** · `memory-pa skill` prints the instructions for the installed version. `memory-pa people --json` lists name coverage and unresolved mentions. Use `expected_people` on import to check the names you found in the source. [Capture workflow](docs/note-takers.md) · [Upgrade instructions](docs/commands.md#update-memory-pa)
+
+**Already on v0.1.x?** [Update in chat](#update-in-chat) before opening your own map. Once the app files are added, older readers cannot open that workspace. Update every agent that shares it.
 
 ## Start in chat
 
@@ -39,21 +46,29 @@ Already use a note taker? Say **“Help me connect Pocket and try one note.”**
 
 ## Open Imprint
 
-This development build includes [Imprint](docs/imprint.md), a private portal for your memory. Run `memory-pa imprint --demo` to try it with fictional data. With an initialized workspace, run `memory-pa imprint` to see your own notes.
+Try the fictional archive in a read-only session, then open your own workspace.
 
-Read a source, follow a connection or confirm a task change. Imprint saves changes to the same workspace your agent reads. A running session picks up new revisions from your local folder, private Git branch or S3 store. Your note taker still needs an authorized importer.
+```sh
+memory-pa imprint --demo
+# Stop the demo with Ctrl+C.
+memory-pa imprint
+```
 
-New workspaces include Imprint through `init`. For an existing workspace, [preview the upgrade](docs/imprint.md#upgrade-a-private-workspace). The published v0.1.6 commands below predate Imprint. To try this branch, follow [the development setup](CONTRIBUTING.md).
+Imprint opens in your browser through a private service on your computer. The app comes with each new workspace. Keep notes in a local folder, a private Git repository or S3. Connected note takers need an authorized importer to bring in new material.
 
-## How the memory map grows
+| Catch up on a decision | Follow through on a task |
+| --- | --- |
+| [![Latest shows the Field Kitchen decision and its linked task.](docs/media/imprint-latest.png)](docs/media/imprint-latest.png) | [![To-dos shows the owner, source, date and available actions for the juice delivery.](docs/media/imprint-tasks.png)](docs/media/imprint-tasks.png) |
 
-memory-pa keeps the original text and links each dated note to its decisions, tasks, and the people or projects it mentions.
+*Screenshots use a writable, isolated copy of the 18 fictional notes. The read-only demo hides write controls.*
 
-<img src="docs/media/stark-archive-memory-map.png" width="780" alt="Stark Archive detective board. Red thread connects Breakfast in a blackout to the Red Hook delivery decision, Happy Hogan’s open task, and Sam Wilson’s call. Two notes from Tower Access and Roof Garden connect to the same James Rhodes sticker.">
+## From memory to action
 
-- **Facts and decisions.** The June 7 note records the decision to send 48 breakfast boxes to Red Hook and Sam Wilson’s plan to call ahead. The original wording stays available. [Field kitchen note](examples/workspace/topics/field-kitchen/breakfast-in-a-blackout-2032-06-07.md)
-- **Beliefs and uncertainty.** Keep interpretations attributed in the note or summary. JARVIS’s guess that Peter is tired of shared clipboards stays a guess in the source. [Workshop note](examples/workspace/topics/workshop/the-robot-earns-saturday-2032-06-29.md#source-text)
-- **Relationships and task history.** James Rhodes’s record connects notes from Tower Access and Roof Garden. When Happy shows the cards on June 20, that note closes the same task from June 7. [Follow the entity links](docs/format.md#how-the-memory-map-is-built) · [See the completed task](examples/workspace/topics/field-kitchen/the-card-in-the-red-sleeve-2032-06-20.md#action-items)
+On June 19, Tony asks who is bringing the menu cards. The agent can cite [Happy’s June 7 assignment](examples/workspace/topics/field-kitchen/breakfast-in-a-blackout-2032-06-07.md#source-text). A [June 20 note](examples/workspace/topics/field-kitchen/the-card-in-the-red-sleeve-2032-06-20.md#action-items) closes the same task. Both records stay available.
+
+Completing a task updates memory. Sending a reminder takes separate authorization and a connected messaging tool. The [fictional demo](examples/workspace/index.md) previews the reminder.
+
+[See the example comic](docs/media/README.md) · [How the map is built](docs/format.md#how-the-memory-map-is-built) · [Browse the source notes](examples/workspace/index.md)
 
 ## Recall benchmarks
 
@@ -62,15 +77,17 @@ memory-pa keeps the original text and links each dated note to its decisions, ta
 
 ## Update in chat
 
-When you’re ready to check for a new version, paste this into your assistant’s chat.
+Paste this into the agent that already works with your memory.
 
 ```text
-Check for a memory-pa update and tell me what’s new. Ask before installing it.
-After the update, check that you can still open my existing notes.
-Follow https://github.com/anuj-pm-irl/memory-pa/blob/main/docs/commands.md#update-memory-pa
+Upgrade my existing memory-pa installation using the latest stable release.
+Check my store, branch and workspace ID, make a private backup, and show
+me the changes before applying them. Keep my notes and custom workflows.
+Verify an existing note, check sync and open Imprint when done.
+Follow https://github.com/anuj-pm-irl/memory-pa/blob/main/skills/memory-pa/SKILL.md#update-memory-pa
 ```
 
-Update the CLI, then run `memory-pa upgrade --json` to review workspace instructions and any managed Imprint files. Apply the reviewed changes to the selected private workspace. The upgrade preserves your existing notes and workspace ID. [Update in Terminal](docs/commands.md#update-memory-pa)
+The agent updates the installed tool, then previews the change to your existing workspace. For Git, applying that change adds a commit to the selected private branch. [Update in Terminal](docs/commands.md#update-memory-pa) · [Recovery](docs/imprint.md#upgrade-a-private-workspace)
 
 <details>
 <summary>Set up in Terminal</summary>
@@ -78,7 +95,7 @@ Update the CLI, then run `memory-pa upgrade --json` to review workspace instruct
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/install), then run these in Terminal or PowerShell.
 
 ```sh
-uv tool install --python 3.11 "git+https://github.com/anuj-pm-irl/memory-pa.git@v0.1.6"
+uv tool install --python 3.11 "git+https://github.com/anuj-pm-irl/memory-pa.git@v0.2.0"
 memory-pa demo
 memory-pa --store "~/Memory PA" init --remember
 ```

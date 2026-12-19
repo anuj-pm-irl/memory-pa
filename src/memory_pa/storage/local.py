@@ -9,7 +9,7 @@ from pathlib import Path
 
 from ..errors import Conflict, MemoryPAError, UncertainWrite
 from ..files import private_path, read_tree, write_tree
-from ..workspace_guide import GUIDES, PRE_IMPRINT_GUIDE
+from ..workspace_guide import GUIDES, OLDER_GUIDES
 from . import Revision
 
 
@@ -94,7 +94,7 @@ class LocalStorage:
                 and files[name] == GUIDES[name]
                 and target.is_file()
                 and not target.is_symlink()
-                and target.read_bytes() == PRE_IMPRINT_GUIDE
+                and target.read_bytes() in OLDER_GUIDES
             ):
                 source = stage / name
                 source.write_bytes(files[name])

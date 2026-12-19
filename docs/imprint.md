@@ -4,7 +4,7 @@ Imprint opens your selected memory-pa workspace as a map, a reading view and a t
 
 ## Try the demo
 
-With an Imprint-enabled build installed, run `memory-pa imprint --demo`. This opens the fictional archive in a temporary read-only workspace without using saved store settings or credentials. Try **People → Happy Hogan → Facts**, then open a cited note. Stop the demo with Ctrl+C.
+With v0.2.0 or later installed, run `memory-pa imprint --demo`. This opens the fictional archive in a temporary read-only workspace without using saved store settings or credentials. Try **People → Happy Hogan → Facts**, then open a cited note. Stop the demo with Ctrl+C.
 
 ## Open your own memory
 
@@ -32,6 +32,8 @@ Start on **Topics**. Select a topic to see the people, projects and meetings tha
 - Overview lines group topics and references. In Connections, solid lines show recorded links and dotted lines show shared notes. Open a line for sources. A mention or an introduction request alone doesn’t establish an affiliation.
 - When a marker has many neighbors, page through them or choose **Show all**. Each page mixes kinds of markers. Notes without a verified connection remain accessible in search.
 - Use **Command/Ctrl+K** or **/** for search. Choose a scope or search across names, facts, notes and tasks. The arrow keys and Enter open a result. Press Escape to step back.
+
+[See the connections map](media/imprint-map.png) · [Open a person’s facts](media/imprint-person.png) · [Read the original passage](media/imprint-source.png)
 
 The tools on the right open one view at a time. On narrow screens, close the sheet to return to your place on the map.
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "memory-pa"
-version = "0.2.0.dev0"
+version = "0.2.0"
 description = "A personal memory workspace any agent can write to."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -21,10 +21,11 @@ memory-pa = "memory_pa.cli:main"
 
 [tool.setuptools]
 include-package-data = false
-packages = ["memory_pa", "memory_pa.atlas", "memory_pa.imprint", "memory_pa.storage", "memory_pa.schemas", "memory_pa.examples"]
-package-dir = {"" = "src", "memory_pa.schemas" = "schemas", "memory_pa.examples" = "examples"}
+packages = ["memory_pa", "memory_pa.atlas", "memory_pa.imprint", "memory_pa.storage", "memory_pa.schemas", "memory_pa.examples", "memory_pa.agent"]
+package-dir = {"" = "src", "memory_pa.schemas" = "schemas", "memory_pa.examples" = "examples", "memory_pa.agent" = "skills/memory-pa"}
 
 [tool.setuptools.package-data]
+"memory_pa.agent" = ["SKILL.md"]
 "memory_pa.schemas" = ["*.json"]
 "memory_pa.examples" = [
     "*.json",

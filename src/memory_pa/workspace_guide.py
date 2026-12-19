@@ -65,6 +65,19 @@ separately. Never merge on spelling alone. Compare people and people_warnings
 in the preview with the source. Run memory-pa people --json after saving.
 """
 
+PRE_RELEASE_GUIDE = AGENT_GUIDE
+AGENT_GUIDE += b"""
+## Update memory-pa
+
+Read the Update memory-pa section of `memory-pa skill` and the target release
+notes before updating. Check the same store, branch and workspace ID before
+and after installation. Back up the current workspace privately. Use
+`memory-pa upgrade --json` to preview the changes. Apply the approved revision,
+verify the saved notes and rebuild the read-only index. Never initialize a new
+workspace to repair a failed upgrade.
+"""
+
+OLDER_GUIDES = (PRE_IMPRINT_GUIDE, PRE_PEOPLE_GUIDE, PRE_RELEASE_GUIDE)
 CLAUDE_GUIDE = b"# Personal memory workspace\n\n@AGENTS.md\n"
 GUIDES = {"AGENTS.md": AGENT_GUIDE, "CLAUDE.md": CLAUDE_GUIDE}
 
@@ -72,7 +85,7 @@ GUIDES = {"AGENTS.md": AGENT_GUIDE, "CLAUDE.md": CLAUDE_GUIDE}
 def with_guides(files, *, upgrading=False):
     """Install the current guides while preserving user-authored files."""
     result = dict(files)
-    if result.get("AGENTS.md") in (PRE_IMPRINT_GUIDE, PRE_PEOPLE_GUIDE):
+    if result.get("AGENTS.md") in OLDER_GUIDES:
         result["AGENTS.md"] = AGENT_GUIDE
     for name, guide in GUIDES.items():
         if name in result and result[name] != guide:

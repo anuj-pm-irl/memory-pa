@@ -8,34 +8,62 @@ Run `memory-pa demo` to load all 18 fictional notes, open the evidence for Happy
 
 ## Open Imprint
 
-In this development build, run `memory-pa imprint --demo` for a temporary, read-only tour or `memory-pa imprint` to open a validated private workspace. Use `memory-pa sync --status` for cached status, `memory-pa sync --read-only` to check the store without publishing the queue, and `memory-pa service start` or `stop` for an optional local process. See [Imprint](imprint.md) for how changes arrive, what is saved and how to handle conflicts.
+Run `memory-pa imprint --demo` for a temporary, read-only tour or `memory-pa imprint` to open a validated private workspace. Use `memory-pa sync --status` for cached status, `memory-pa sync --read-only` to check the store without publishing the queue, and `memory-pa service start` or `stop` for an optional local process. See [Imprint](imprint.md) for how changes arrive, what is saved and how to handle conflicts.
 
 ## Update memory-pa
 
-1. Run `memory-pa --version`. Look for a newer published release and read its notes. [Latest memory-pa release](https://github.com/anuj-pm-irl/memory-pa/releases/latest)
-2. On the machine or runner that uses your notes, run `memory-pa config --json` and `memory-pa validate --json` with the same settings and flags you use for normal commands. Keep the store settings and `workspace_id` for the check after updating. On v0.1.0, use your existing store settings and `validate`.
-3. If the release notes ask you to convert your saved notes, read those instructions first. Make a backup with the working version using `memory-pa export NEW_PRIVATE_FOLDER`. If you’re guiding someone, explain what will change and get their approval before the backup and conversion.
-4. Install the chosen release using the same installer and environment. For the `uv` quickstart, run `uv tool install` again with the new tag and the Python version the release requires. Keep the `s3` extra if you use S3 and carry over any extra adapter packages you installed. The examples below use `v0.1.6` and Python 3.11. [How uv updates tagged installs](https://docs.astral.sh/uv/concepts/tools/#upgrading-tools)
+An update has two steps. Install the tool on each computer, then upgrade the shared workspace once. v0.2.0 keeps the existing Markdown, JSON and workspace ID. Its Imprint files are incompatible with readers through v0.1.6. Coordinate with other agents and importers before applying them.
 
-   For a folder or private GitHub, replace `v0.1.6` with the chosen tag and run this command.
+### 1. Check and back up the current workspace
 
-   ```sh
-   uv tool install --python 3.11 "git+https://github.com/anuj-pm-irl/memory-pa.git@v0.1.6"
-   ```
+Read the [latest stable release notes](https://github.com/anuj-pm-irl/memory-pa/releases/latest). Use the same account, store flags, Git branch and AWS profile as the existing agent throughout. A new empty store is a different workspace.
 
-   For S3, use the release tag in this command.
+```sh
+memory-pa --version
+memory-pa config --json
+memory-pa validate --json
+```
 
-   ```sh
-   uv tool install --python 3.11 "memory-pa[s3] @ git+https://github.com/anuj-pm-irl/memory-pa.git@v0.1.6"
-   ```
+On v0.1.0, omit `config` and record the existing flags or environment instead. Keep the workspace ID, revision, note and entity counts, and the path to one known note on the user's computer. If the installed version already supports Imprint, check `memory-pa sync --status --json` for pending edits. Resolve them, stop the running service with `memory-pa service stop` if needed, and close any foreground session.
 
-5. Run `memory-pa --version`, `memory-pa config --json`, and `memory-pa validate --json` again. Check that the installed version matches the release and the store settings and workspace ID match your earlier check.
+For a standard workspace, run `memory-pa export NEW_PRIVATE_FOLDER --json` with the working CLI. Choose a new private folder outside the code checkout. Confirm the exported revision matches the validated one. Keep custom instructions, local settings and plugin configuration private. For an adapter with its own format, follow its backup procedure instead.
 
-6. With a release that supports `upgrade`, run `memory-pa upgrade --json` against the same store. When it reports `ready`, review the proposed files. On Imprint-enabled builds, approve the workspace guidance and managed app files with `memory-pa upgrade --apply --if-revision REVISION --json`, using the revision from the preview. Earlier releases use `memory-pa upgrade --apply --json` for guidance. This leaves the workspace ID, source records, notes, and links intact. For Git, the upgrade appends a commit to the selected private branch. Pull the updated branch in agent checkouts. Run `memory-pa validate --json` after the upgrade.
+### 2. Install the release
 
-Use the upgraded CLI on all runners sharing that store. Before upgrading to Imprint, stop existing sessions and keep a private export. Readers through v0.1.6 reject the extra files. See [upgrade a private workspace](imprint.md#upgrade-a-private-workspace).
+Use the original environment and installer. For a folder or private Git, repeat the `uv` install with the new tag.
 
-If a routine update fails verification before applying a workspace change, install the previous tag with the same command and check the workspace again. For a release that changed how notes are stored, follow its recovery instructions.
+```sh
+uv tool install --python 3.11 "git+https://github.com/anuj-pm-irl/memory-pa.git@v0.2.0"
+```
+
+For S3, keep the extra.
+
+```sh
+uv tool install --python 3.11 "memory-pa[s3] @ git+https://github.com/anuj-pm-irl/memory-pa.git@v0.2.0"
+```
+
+For a `pip` installation, use the existing virtual environment and `python -m pip install --upgrade "git+https://github.com/anuj-pm-irl/memory-pa.git@v0.2.0"`. Use the named `memory-pa[s3] @ git+…` form above for S3. Keep adapter dependencies compatible. Use `uv tool dir --bin` to locate the executable if the shell still finds another version.
+
+Run `memory-pa --version`, `memory-pa config --json` and `memory-pa validate --json` again. Check the installed version, store, branch, profile, workspace ID, note count and entity count. Stop on an unexpected change. An agent can now read `memory-pa skill`, or `memory-pa skill --json` for the version and complete guide. If the agent loads a separate copy of `SKILL.md`, compare it with the new guide and preserve local edits.
+
+### 3. Review and apply the workspace change
+
+```sh
+memory-pa upgrade --json
+```
+
+For `ready`, review the proposed files with the user. The upgrade adds the managed `imprint/` bundle and updates missing or known stock guides. It preserves custom guides. A private Git workspace receives a commit on the selected branch. With authorization, replace `REVISION` with the exact revision from that preview and apply it. Skip the apply command when the preview reports `current`.
+
+```sh
+memory-pa upgrade --apply --if-revision REVISION --json
+memory-pa validate --json
+memory-pa upgrade --json
+memory-pa sync --rebuild --read-only --json
+```
+
+If the store changes during review, inspect the new revision and repeat the preview. Refresh private Git checkouts without overwriting local changes. Confirm the same workspace ID and counts, `current` status, and a live index on the validated revision. Use `memory-pa show NOTE_PATH --section source-text` to reopen the known note. Reopen `memory-pa imprint` on the user's machine.
+
+**Recovery.** If verification fails before applying changes, reinstall the earlier tag in the same environment and verify the original store. After applying, use the working release to inspect the current revision. To use an older reader, restore the pre-upgrade export into a separate empty destination with the old version and `memory-pa --store NEW_DESTINATION init --from BACKUP_FOLDER`. Keep later edits available for reconciliation. Never reset a shared branch or discard pending edits to recover. [Imprint upgrade details](imprint.md#upgrade-a-private-workspace)
 
 ## Save a note from a file
 

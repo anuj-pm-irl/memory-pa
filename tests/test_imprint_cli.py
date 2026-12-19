@@ -15,7 +15,7 @@ from memory_pa.imprint.install import MANAGED
 from memory_pa.memory import Workspace, empty_workspace
 from memory_pa.settings import StoreSelection
 from memory_pa.storage.local import LocalStorage
-from memory_pa.workspace_guide import PRE_IMPRINT_GUIDE
+from memory_pa.workspace_guide import AGENT_GUIDE, OLDER_GUIDES, PRE_IMPRINT_GUIDE
 
 
 class ImprintCLI(unittest.TestCase):
@@ -77,6 +77,35 @@ class ImprintCLI(unittest.TestCase):
         for name, data in legacy.items():
             if name != "AGENTS.md":
                 self.assertEqual(self.store.read().files[name], data)
+
+    def test_versioned_skill_works_without_a_store(self):
+        result = self.call("skill")
+        self.assertIn("## Update memory-pa", result["content"])
+        self.assertIn("--if-revision", result["content"])
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.call("init")["workspace_id"], self.call("upgrade")["workspace_id"])
+        self.assertEqual(self.call("upgrade")["version"], result["version"])
+
+    def test_all_managed_guide_revisions_update_both_local_copies(self):
+        for n, guide in enumerate(OLDER_GUIDES):
+            with self.subTest(revision=n):
+                folder = self.root / f"legacy-{n}"
+                store = LocalStorage(folder)
+                self.env["MEMORY_PA_STORE"] = str(folder)
+                prior = store.publish(None, {**empty_workspace(), "AGENTS.md": guide})
+                self.assertEqual(self.call("upgrade")["files"], ["AGENTS.md"])
+                self.assertEqual((folder / "AGENTS.md").read_bytes(), guide)
+                self.call("upgrade", "--apply", "--if-revision", prior)
+                self.assertEqual((folder / "AGENTS.md").read_bytes(), AGENT_GUIDE)
+                self.assertEqual(store.read().files["AGENTS.md"], AGENT_GUIDE)
+                self.assertEqual(self.call("upgrade")["status"], "current")
+
+    def test_preserves_independently_customized_local_guide(self):
+        base = self.store.publish(None, {**empty_workspace(), "AGENTS.md": PRE_IMPRINT_GUIDE})
+        text = b"My own workflow\n"
+        (self.target / "AGENTS.md").write_bytes(text)
+        self.call("upgrade", "--apply", "--if-revision", base)
+        self.assertEqual((self.target / "AGENTS.md").read_bytes(), text)
 
     def test_private_workflows_are_preserved(self):
         old = {k: v for k, v in empty_workspace().items() if k not in MANAGED}

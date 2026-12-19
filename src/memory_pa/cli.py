@@ -287,6 +287,13 @@ def _board(args, workspace):
 
 
 def _dispatch(args):
+    if args.command == "skill":
+        guide = files("memory_pa.agent").joinpath("SKILL.md").read_text(encoding="utf-8")
+        if args.json:
+            _output(args, {"version": version("memory-pa"), "content": guide})
+        else:
+            sys.stdout.buffer.write(guide.encode("utf-8"))
+        return
     if args.command == "imprint" and args.demo:
         demo = dict(_demo_files(files("memory_pa.examples").joinpath("workspace")))
         imprint.demo(args, with_imprint(demo), _output)
@@ -430,6 +437,9 @@ def _dispatch(args):
                 "workspace_id": workspace.id,
                 "revision": revision,
                 "files": changes,
+                "version": version("memory-pa"),
+                "notes": len(workspace.sources),
+                "entities": len(workspace.entities),
             },
             [
                 {
@@ -499,6 +509,7 @@ def parser():
     board_input.add_argument("--demo", action="store_true", help="use the fictional archive")
     board_input.add_argument("--snapshot", metavar="FILE", help="use a private atlas snapshot")
     board.add_argument("--output", required=True, metavar="NEW_HTML_FILE")
+    command("skill", "print the agent instructions bundled with this installation")
     command("demo", "explore the fictional Avengers archive")
     command("schema", "print an installed v1 schema").add_argument(
         "kind", choices=("proposal", "workspace")
