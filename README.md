@@ -54,7 +54,7 @@ memory-pa imprint --demo
 memory-pa imprint
 ```
 
-Imprint opens in your browser through a private service on your computer. The app comes with each new workspace. Keep notes in a local folder, a private Git repository or S3. Connected note takers need an authorized importer to bring in new material.
+Imprint opens in your browser through a private service on your computer. On a Mac you can also [enable device sign-in](docs/imprint.md#optional-mac-sign-in). The app comes with each new workspace. Keep notes in a local folder, a private Git repository or S3. Connected note takers need an authorized importer to bring in new material.
 
 | Catch up on a decision | Follow through on a task |
 | --- | --- |

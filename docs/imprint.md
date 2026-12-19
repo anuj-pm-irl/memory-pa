@@ -130,14 +130,30 @@ Implement the [backend protocol](../src/memory_pa/imprint/backend.py). Return a 
 
 ## Optional Mac sign-in
 
-For the local review build, you can enable device authentication on a Mac with the command line developer tools. Compile the included helper from the trusted product checkout and set its absolute path in the environment that starts Imprint.
+A Mac with Apple’s command line developer tools can authenticate you directly from the portal. From the trusted [v0.2.0 checkout](https://github.com/anuj-pm-irl/memory-pa/tree/v0.2.0), compile the included helper. This example uses the active Command Line Tools SDK when available and otherwise lets Xcode select its SDK. It leaves your system-wide developer settings unchanged.
 
 ```sh
-mkdir -p "$HOME/.memory-pa"
-clang -fobjc-arc -framework Foundation -framework LocalAuthentication src/memory_pa/imprint/unlock.m -o "$HOME/.memory-pa/Unlock"
+(
+  set -eu
+  umask 077
+  mkdir -p "$HOME/.memory-pa"
+  sdk="$(xcode-select --print-path)/SDKs/MacOSX.sdk"
+  if [ -d "$sdk" ]; then
+    export SDKROOT="$sdk"
+  fi
+  clang -fobjc-arc -framework Foundation -framework LocalAuthentication \
+    src/memory_pa/imprint/unlock.m -o "$HOME/.memory-pa/Unlock"
+  "$HOME/.memory-pa/Unlock" check
+)
+```
+
+After the check succeeds, set the helper path in the environment that starts Imprint. If a service is already running, resolve pending edits and stop it before restarting.
+
+```sh
 export MEMORY_PA_MAC_UNLOCK="$HOME/.memory-pa/Unlock"
-"$MEMORY_PA_MAC_UNLOCK" check
 memory-pa service start --json
 ```
+
+If the linker reports an unknown architecture, verify the selected compiler and SDK are compatible. You can still open the portal through `memory-pa imprint` without the optional helper.
 
 Open the displayed loopback URL and choose **Unlock with Mac**. Approve the system prompt only when the six digits match the page. macOS handles authentication. The portal receives the result. A cancelled or expired request requires a fresh attempt. Stop the service to end the session. Keep the helper in a directory only you can modify.
