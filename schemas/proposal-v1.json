@@ -14,6 +14,11 @@
     "source": {"$ref": "#/$defs/origin"},
     "summary": {"type": "string", "minLength": 1, "maxLength": 8000},
     "decisions": {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/line"}},
+    "expected_people": {
+      "description": "Reviewed names quoted exactly from the saved text or title. Each distinct entry creates a cited person unless explicitly supplied in entities. Use an existing ID with basis to link a known person.",
+      "type": "array", "maxItems": 100, "uniqueItems": true,
+      "items": {"type": "string", "minLength": 2, "maxLength": 80}
+    },
     "expected_actions": {
       "description": "Preview-only checklist of distinct agreed action texts for this capture, prepared before summarizing. Use [] when none are agreed.",
       "type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/line"}

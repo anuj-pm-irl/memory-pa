@@ -393,3 +393,12 @@
 .live-portal :is(.other-mentions,.mention-sources) .mention-row:hover {background:#efeff0}
 .live-portal .mention-row .activity-preview {font-size:14px;line-height:1.45;color:#55545a;-webkit-line-clamp:3;overflow-wrap:anywhere}
 .live-portal .activity-row mark {background:#ffe6ec;border-radius:4px}
+
+.live-portal .review-evidence {padding:0 0 14px;display:grid;justify-items:start;gap:5px}
+.live-portal .review-evidence .mention-row {margin:0;width:100%}
+.live-portal .review-evidence small {font-size:13px;line-height:1.45;color:var(--muted)}
+.live-portal .review-evidence .light-action {margin-left:auto;min-height:38px}
+.live-portal .review-cta {margin:8px var(--pad)}
+.live-portal .person-review>.text-button {margin-bottom:10px}
+.live-portal .person-review>summary {list-style:none}
+.live-portal .person-review summary strong {min-width:0}

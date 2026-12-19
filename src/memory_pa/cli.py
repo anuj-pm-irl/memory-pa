@@ -10,7 +10,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from . import providers
-from .board import write_board, write_snapshot_board
+from .board import workspace_snapshot, write_board, write_snapshot_board
 from .errors import Conflict, MemoryPAError, ReviewRequired, UncertainWrite
 from .files import (
     MAX_FILE_BYTES,
@@ -107,6 +107,25 @@ def _action_review(proposal, source):
     return warnings
 
 
+def _people(args, board, revision):
+    if "people_coverage" not in board:
+        raise MemoryPAError("This workspace needs an adapter with people coverage.")
+    rows = [
+        {"source_id": n["id"], "note": n["note"], **item}
+        for n in board["notes"]
+        for item in n.get("people_review", [])
+    ]
+    counts = board["people_coverage"]
+    _output(
+        args,
+        {"revision": revision, **counts, "review": rows},
+        [
+            f"{counts['people']} profiles. {len(rows)} name references need review.",
+            *(f"{r['note']} · {r['name']} · {r['role']}" for r in rows),
+        ],
+    )
+
+
 def _add(args, store, head, workspace, selection):
     proposal = _proposal(args)
     capture = workspace.prepare(proposal)
@@ -124,8 +143,23 @@ def _add(args, store, head, workspace, selection):
             path for path, body in capture.files.items() if workspace.files.get(path) != body
         )
         action_warnings = _action_review(proposal, source)
+        proposed = Workspace(capture.files)
+        people = [
+            {"id": i, "name": proposed.entities[i]["name"], "new": i not in workspace.entities}
+            for i in source["entities"] if proposed.entities[i]["kind"] == "person"
+        ]
+        note = next(
+            n for n in workspace_snapshot(proposed)["notes"] if n["id"] == source["id"]
+        )
+        warnings = [
+            f"{row['name']} · {row['role']} has no linked person." for row in note["people_review"]
+        ]
+        if "expected_people" not in proposal and source["origin"]["kind"] in {"meeting", "recording"}:
+            warnings.append("People coverage unchecked. Review names in the full authorized source.")
         preview = {
             "status": "ready",
+            "people": people,
+            "people_warnings": warnings,
             "action_warnings": action_warnings,
             "apply_token": apply_token,
             "changed_paths": changes,
@@ -137,7 +171,8 @@ def _add(args, store, head, workspace, selection):
             [
                 f"Ready to save {source['note']}",
                 *(f"  {path}" for path in changes),
-                *(f"Review: {warning}" for warning in action_warnings),
+                *(f"{'Create' if p['new'] else 'Link'} person · {p['name']}" for p in people),
+                *(f"Review: {warning}" for warning in action_warnings + warnings),
                 f"Run the same command with --apply {apply_token} to save.",
             ],
         )
@@ -323,6 +358,11 @@ def _dispatch(args):
         config = selection.describe()
         _output(args, config, [f"Memory store ({config['source']}) · {config['store']}"])
         return
+    if args.command == "people":
+        custom = extension(selection)
+        if custom is not None:
+            view = custom.read()
+            return _people(args, view.board, view.revision)
     if args.command in {"upgrade", "validate"}:
         custom = extension(selection)
         if custom is not None:
@@ -352,6 +392,8 @@ def _dispatch(args):
     workspace = Workspace(head.files)
     if args.command == "board":
         _board(args, workspace)
+    elif args.command == "people":
+        _people(args, workspace_snapshot(workspace), head.token)
     elif args.command == "add":
         _add(args, store, head, workspace, selection)
     elif args.command == "upgrade":
@@ -468,6 +510,7 @@ def parser():
     show = command("show", "open a note, source, entity, or index")
     show.add_argument("selector", help="workspace-relative path, source ID, or entity ID")
     show.add_argument("--section", choices=SECTIONS)
+    command("people", "review unlinked names in saved notes and tasks")
     command("validate", "check the format and links of the current workspace")
     upgrade = command("upgrade", "check or upgrade the workspace guidance and Imprint")
     upgrade.add_argument("--if-revision", help="require the revision returned by the preview")

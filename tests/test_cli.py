@@ -59,6 +59,35 @@ class CLITests(unittest.TestCase):
             )
         )
 
+    def test_people_preview_and_inventory(self):
+        self.call("init")
+        draft = dict(
+            format_version=1, topic="club", title="Test flight", source={"kind": "meeting"},
+            text="Owners requested: Kiri and Zoya\nCompare parts with Kiri, Bo and Zoya.",
+            actions=[{"text": "Compare parts with Kiri, Bo and Zoya.", "owner": "Kiri"}],
+        )
+        unchecked = self.preview(draft)
+        self.assertFalse(unchecked["people"])
+        self.assertEqual(len(unchecked["people_warnings"]), 4)
+        self.assertIn("unchecked", unchecked["people_warnings"][-1])
+        draft["expected_people"] = ["Bo", "Kiri"]
+        preview = self.preview(draft)
+        self.assertEqual([p["name"] for p in preview["people"]], ["Bo", "Kiri"])
+        self.assertTrue(all(p["new"] for p in preview["people"]))
+        self.assertEqual(len(preview["people_warnings"]), 1)
+        self.assertIn("Zoya", preview["people_warnings"][0])
+        self.assertNotEqual(preview["apply_token"], unchecked["apply_token"])
+        saved = self.apply(draft, preview)
+        report = json.loads(self.call("people", "--json"))
+        self.assertEqual(report["revision"], saved["revision"])
+        self.assertEqual(report["people"], 2)
+        self.assertEqual(report["linked"], 2)
+        self.assertEqual(report["unlinked"], 1)
+        self.assertEqual(report["review"][0]["source_id"], saved["source_id"])
+        self.assertEqual(report["review"][0]["name"], "Zoya")
+        self.assertEqual(self.preview(draft)["status"], "duplicate")
+        self.assertEqual(json.loads(self.call("people", "--json")), report)
+
     def test_meeting_action_coverage_and_replay(self):
         self.call("init")
         tasks = ["Build a catalog of 10–15 cases", "Prepare two tailored examples",

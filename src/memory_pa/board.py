@@ -6,9 +6,10 @@ from .errors import MemoryPAError
 from .files import private_path
 from .imprint.install import template
 from .memory import Workspace
+from .people import annotate_people
 
 
-def workspace_snapshot(workspace: Workspace, demo=False):
+def workspace_snapshot(workspace: Workspace, demo=False, *, writable=False):
     notes = []
     for source in workspace.sources.values():
         note = {
@@ -38,6 +39,7 @@ def workspace_snapshot(workspace: Workspace, demo=False):
         },
         "demo": demo,
     }
+    annotate_people(snapshot, writable=writable and not demo)
     return snapshot
 
 

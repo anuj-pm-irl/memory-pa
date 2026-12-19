@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from .errors import MemoryPAError, ReviewRequired
 from .files import check_tree, digest, json_bytes, parse_json
 from .imprint.install import MANAGED, bundle, installed
+from .people import proposed_people, quoted, similar, valid_name
 from .records import (
     check_text,
     fingerprint,
@@ -231,7 +232,7 @@ class Workspace:
             "actions": list(self._new_actions(source_id, topic, date, proposal.get("actions", []))),
             "entities": [],
         }
-        entities = self._new_mentions(source_id, proposal.get("entities", []))
+        entities = self._new_mentions(source_id, proposed_people(proposal))
         source["entities"] = list(entities)
         combined = {**self.sources, source_id: source}
         files = {
@@ -268,7 +269,27 @@ class Workspace:
                     **proposal,
                 }
 
-    def _new_mentions(self, source_id, proposals):
+    def add_person(self, source_id, name, operation):
+        """Append a reviewed reference. Keep the exact saved original and existing links."""
+        source = deepcopy(self.sources[source_id])
+        if not valid_name(name) or not (
+            quoted(name, self.text[source_id]) or quoted(name, source["title"])
+        ):
+            raise ReviewRequired("Quote a name from this source before linking it.")
+        changes = self._new_mentions(
+            source_id, [{"kind": "person", "name": name}], operation=operation
+        )
+        source["entities"].extend(changes)
+        files = {
+            **self.files,
+            f"sources/{source_id}.json": json_bytes(source),
+            source["note"]: note_prefix(source) + self.text[source_id].encode(),
+            **{f"entities/{key}.json": json_bytes(entity) for key, entity in changes.items()},
+        }
+        Workspace(files)
+        return files
+
+    def _new_mentions(self, source_id, proposals, *, operation=None):
         changes = {}
         for position, proposal in enumerate(proposals):
             name = proposal["name"].strip()
@@ -289,7 +310,8 @@ class Workspace:
                     for entity in (self.entities | changes).values()
                     if entity["kind"] == kind
                     and any(
-                        normalize(item["name"]).casefold() == normalize(name).casefold()
+                        similar(item["name"], name) if kind == "person"
+                        else normalize(item["name"]).casefold() == normalize(name).casefold()
                         for item in entity["mentions"]
                     )
                 ]
@@ -298,7 +320,10 @@ class Workspace:
                         "This entity name has possible matches. Link by ID with evidence or confirm a distinct entity.",
                         candidates,
                     )
-                entity_id = self._id("ent", f"{source_id}:{position}")
+                slot = f"person:{operation}" if operation else f"{source_id}:{position}"
+                entity_id = self._id("ent", slot)
+                if entity_id in self.entities:
+                    raise ReviewRequired("This operation has already been used.")
                 entity = {"id": entity_id, "name": name, "kind": kind, "mentions": []}
             entity["mentions"].append(mention)
             changes[entity_id] = entity

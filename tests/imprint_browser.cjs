@@ -239,6 +239,34 @@ async function main(){
     await p.waitForFunction(()=>document.querySelector(".sync-chip").textContent==="Synced"&&!document.querySelector(".pending-row"));
     assert(cli(["show","topics/garden/_summary.md"]).content.includes("Waiting · Bring telescope"));
     console.log("PASS note capture, offline browsing, explicit queue and reconnect");
+    const crew=importNote({format_version:1,topic:"garden",title:"Seed planning",source:{kind:"meeting"},
+      text:"Owners requested: Rana and Lee\nTake cuttings.",expected_people:["Lee"]});
+    await p.waitForFunction(rev=>snapshot.archive.revision===rev,crew.revision);
+    await dock("people");
+    await p.fill(".feed-query input","Rana");
+    await p.click(".review-cta");
+    await p.click(".person-review summary");
+    await p.click(".review-evidence .light-action");
+    assert((await p.locator(".edit-subject").innerText()).includes("Seed planning"));
+    await p.click(".edit-confirm .light-action");
+    assert.equal(cli(["validate"]).revision,crew.revision);
+    await p.click(".review-evidence .light-action");
+    await submit();
+    await p.waitForFunction(()=>snapshot.entities.some(e=>e.name==="Rana" && e.kind==="person"));
+    await p.waitForFunction(()=>document.querySelector(".directory-row strong")?.textContent==="Rana");
+    assert(!cli(["people"]).review.some(r=>r.name==="Rana"));
+    const other=importNote({format_version:1,topic:"garden",title:"Garden list",source:{kind:"note"},
+      text:"Rana might know about perennials. Lee grows peonies."});
+    await p.waitForFunction(rev=>snapshot.archive.revision===rev,other.revision);
+    const rows=cli(["people"]).review.filter(r=>r.source_id===other.source_id);
+    assert.equal(rows.length,2);
+    assert(rows.every(r=>r.possible_match && !r.can_create));
+    await p.locator(".directory-row").first().click();
+    await wait(".other-mentions .mention-row");
+    assert((await p.locator(".other-mentions").innerText()).includes("Garden list"));
+    assert.equal(await p.evaluate(()=>MemorySearch.namePassage(
+      {fields:[{key:"ranata lives near leeds",view:"raw"}]},MemorySearch.query("Rana"))===undefined),true);
+    console.log("PASS first-name capture, cancellation, Git write, raw-only match, no implicit merge");
     for(const width of [320,390,768,1024,1440]){
       await p.setViewportSize({width,height:780});
       await dock("map");

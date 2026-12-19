@@ -62,6 +62,12 @@ In v0.1.5, pass the agreed new or updated task texts as `expected_actions` in th
 
 Warnings do not block saving. The CLI compares wording, so it cannot find a commitment missed by both lists or decide whether a discussion was a promise. The checklist is bound to the preview token and stays out of stored notes. Existing workspaces need no conversion.
 
+## Check people before saving
+
+Review the title, participants, complete authorized original and actions. For example, if the source reads “Owners requested: Lina and Kai”, include `"expected_people": ["Lina", "Kai"]` in the proposal. A name can establish a cited mention without proving that someone accepted an assignment.
+
+Compare the people in the preview with the original. Look at `people_warnings` even when the result is ready. Keep ambiguous readings in context. Check `memory-pa people --json` after saving and open the linked evidence. A duplicate import returns the existing note. Open **People → Review** to resolve a name in a note already saved.
+
 ## Bring notes from another app
 
 Use its official connector or export the note as text. Ask your assistant to make the same [capture proposal](format.md) with the app name, a stable record ID when available, and the excerpt you choose. Review one item before setting a routine for that source.

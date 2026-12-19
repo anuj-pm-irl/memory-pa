@@ -94,6 +94,7 @@ function viewControls(view, body) {
     projects:[["recent","Recent"],["name","A–Z"]]
   }[view];
   if (view==="people" && allMemories.some(n=>n.name_mentions?.length)) options.push(["mentions","Mentions"]);
+  if (view==="people" && snapshot.people_coverage) options.push(["review","Review"]);
   if (!options.some(([key])=>key===state.filter)) state.filter=options[0][0];
   const subhead=element("div","feed-subhead");
   const count=element("span");
@@ -111,9 +112,10 @@ function viewControls(view, body) {
     const noun={latest:"update",todos:state.filter==="recorded"?"update":"task",people:"person",projects:"project"}[view];
     const directory=view==="people" || view==="projects";
     count.textContent=directory && query ? quantity(total,"result") :
-      state.filter==="mentions" ? quantity(total,"name") : quantity(total,noun,view==="people"?"people":noun+"s");
+      ["mentions","review"].includes(state.filter) ? quantity(total,"name") : quantity(total,noun,view==="people"?"people":noun+"s");
     if (!total) {
       const empty=element("div","empty",query || state.topic ? "No matches in this view." :
+        state.filter==="review" ? "No names waiting for review." :
         state.filter==="focus" ? "Star a task in Inbox to keep it here." : "Nothing here yet.");
       if (query || state.topic || view==="latest") empty.append(actionButton("Show all",()=>{
         state.topic=""; state.search="";
@@ -226,10 +228,16 @@ function passageRow(note,hit,query) {
 
 function otherNameMatches(body,node) {
   const name=node.groupedReference||baseName(node.name);
-  if (MemorySearch.query(name).words.length<2) return;
   const attached=new Set(node.mentions.map(m=>m.source_id));
   const index=searchIndex(), q=MemorySearch.terms(index,name);
-  const results=MemorySearch.passages(index,q,memories.filter(n=>!attached.has(n.id)));
+  const results=[];
+  for (const note of memories) {
+    if (attached.has(note.id)) continue;
+    const doc=index.documents.get(note.id);
+    const hit=MemorySearch.namePassage(doc,q) || (q.candidates.get(note.id)||[])
+      .filter(term=>term.spelling).map(term=>MemorySearch.namePassage(doc,term)).find(Boolean);
+    if (hit) results.push({note,hit});
+  }
   if (!results.length) return;
   const group=element("section","other-mentions");
   group.append(sectionTitle("Other name matches","search"),
@@ -267,9 +275,71 @@ function browseMentions(list,allowed,index,q) {
   return names.length;
 }
 
+function showPeopleFilter(filter,search="") {
+  Object.assign(viewState.people,{filter,search,topic:"",scroll:0});
+  if (imprintView==="people") viewControls("people",$("imprint-panel-body"));
+  else showImprintView("people");
+}
+
+function reviewNames(list,pool,index,query) {
+  const groups=new Map();
+  const q=MemorySearch.query(query);
+  for (const note of pool) {
+    for (const row of note.people_review||[]) {
+      const key=MemorySearch.query(row.name).key;
+      if (!key.includes(q.key) && !(q.reverse && key.includes(q.reverse)) &&
+          !MemorySearch.query(row.spelling||"").key.includes(q.key)) continue;
+      if (!groups.has(key)) groups.set(key,{name:row.name,items:[],create:false});
+      const group=groups.get(key);
+      group.items.push({row,note});
+      group.create||=row.can_create;
+    }
+  }
+  if (!groups.size) return 0;
+  list.append(element("p","mention-guide","Open a name to check the original wording. A matching name can belong to someone else."));
+  const sorted=[...groups.values()];
+  for (const g of sorted) g.items.sort((a,b)=>newest(a.note,b.note));
+  sorted.sort((a,b)=>Number(b.create)-Number(a.create)||newest(a.items[0].note,b.items[0].note)||a.name.localeCompare(b.name));
+  let last="";
+  for (const {name,items,create} of sorted) {
+    const section=create?"New names":"Check identity";
+    if (last!==section) sectionLabel(list,section);
+    last=section;
+    const card=element("details","mention-sources person-review");
+    const head=element("summary");
+    const display=items[0].row.spelling?name+" · "+items[0].row.spelling:name;
+    const label=element("strong","",display);
+    if (query) markMatch(label,display,query);
+    head.append(label,element("span","",quantity(items.length,"note")),AtlasArt.icon("chevron"));
+    card.append(head);
+    card.ontoggle=()=>{
+      if (!card.open || card.children.length>1) return;
+      if (items.some(i=>i.row.possible_match)) {
+        card.append(actionButton("Compare profiles",()=>showPeopleFilter("recent",items[0].row.spelling||name),"text-button"));
+      }
+      for (const {row,note} of items) {
+        const block=element("div","review-evidence");
+        const doc=index.documents.get(note.id);
+        const hit=MemorySearch.namePassage(doc,MemorySearch.query(row.name));
+        if (hit) block.append(passageRow(note,{...hit,label:row.role},row.name));
+        else block.append(activityRow(note.title,dateLabel(note.date),row.role,()=>openPanelNote(note)));
+        if (row.can_create && snapshot.live && !snapshot.live.read_only && live) {
+          block.append(actionButton("Create profile",()=>live.reviewPerson(note,row.name),"light-action"));
+        } else if (!row.possible_match) {
+          block.append(element("small","","Review the original source with your agent before linking."));
+        }
+        card.append(block);
+      }
+    };
+    list.append(card);
+  }
+  return groups.size;
+}
+
 function imprintDirectory(list,pool,people,sort,query) {
   const allowed=new Set(pool.map(n=>n.id));
   const index=searchIndex(), q=MemorySearch.terms(index,query);
+  if (people && sort==="review") return reviewNames(list,pool,index,query);
   if (sort==="mentions" && !query) return browseMentions(list,allowed,index,q);
   const items=[];
   for (const {node:entity,names,notes} of index.entities) {
@@ -312,6 +382,9 @@ function imprintDirectory(list,pool,people,sort,query) {
   if (!hits.length && !items.length) {
     hits=MemorySearch.partialTitles(index,q,pool);
     heading="Only part of the name matches";
+  }
+  if (people && pool.some(n=>n.people_review?.some(r=>[r.name,r.spelling].some(s=>s && MemorySearch.query(s).key===q.key)))) {
+    list.append(actionButton("Review unlinked mentions",()=>showPeopleFilter("review",query),"text-button review-cta"));
   }
   if (hits.length) sectionLabel(list,heading);
   for (const {note,hit} of hits) list.append(passageRow(note,hit,query));

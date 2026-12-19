@@ -53,6 +53,18 @@ records a status change and never sends a message or authorizes another action.
 Preview `memory-pa upgrade --json` before changing the managed Imprint bundle.
 """
 
+PRE_PEOPLE_GUIDE = AGENT_GUIDE
+AGENT_GUIDE += b"""
+## Check names on every import
+
+Read the approved original, title, roster and task owners. Include first names
+and the original script. Use expected_people for names you have reviewed and
+can quote in the text or title. Each new entry creates a cited person. Link
+an existing entity by ID with evidence, or review ambiguous references
+separately. Never merge on spelling alone. Compare people and people_warnings
+in the preview with the source. Run memory-pa people --json after saving.
+"""
+
 CLAUDE_GUIDE = b"# Personal memory workspace\n\n@AGENTS.md\n"
 GUIDES = {"AGENTS.md": AGENT_GUIDE, "CLAUDE.md": CLAUDE_GUIDE}
 
@@ -60,7 +72,7 @@ GUIDES = {"AGENTS.md": AGENT_GUIDE, "CLAUDE.md": CLAUDE_GUIDE}
 def with_guides(files, *, upgrading=False):
     """Install the current guides while preserving user-authored files."""
     result = dict(files)
-    if result.get("AGENTS.md") == PRE_IMPRINT_GUIDE:
+    if result.get("AGENTS.md") in (PRE_IMPRINT_GUIDE, PRE_PEOPLE_GUIDE):
         result["AGENTS.md"] = AGENT_GUIDE
     for name, guide in GUIDES.items():
         if name in result and result[name] != guide:

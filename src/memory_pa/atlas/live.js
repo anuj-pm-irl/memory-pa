@@ -97,6 +97,9 @@ if (snapshot.live && location.protocol === "http:") {
       row?.scrollIntoView({block:"center"});
       row?.focus({preventScroll:true});
     }
+    function reviewPerson(note,name) {
+      review({kind:"person",source:note.id,name},"Create a profile for "+name+"?");
+    }
     function review(command, label) {
       if (busy || state.read_only) return;
       if (disconnected || !["live","offline"].includes(state.health)) {
@@ -112,6 +115,7 @@ if (snapshot.live && location.protocol === "http:") {
       const title=element("h2","",label);
       title.id="confirm-title";
       const task=snapshot.items.find(item=>item.id===command.id);
+      const reference=command.kind==="person" && snapshot.notes.find(n=>n.id===command.source);
       const revision=state.revision;
       const actions=element("div","live-actions");
       const cancel=actionButton("Go back",()=>confirm.close(),"light-action");
@@ -120,12 +124,13 @@ if (snapshot.live && location.protocol === "http:") {
         busy=true; indicator();
         try {
           const result=await post("/change",{revision,command:{...command,operation:crypto.randomUUID().replaceAll("-","")},queue});
-          if (!task) draft.text="";
+          if (!task && !reference) draft.text="";
           busy=false;
           await refresh(true);
           if (result.result==="queued") {
             choose("sync"); announce("Queued on this device. Waiting for the store.");
           } else {
+            if (reference) showPeopleFilter("recent",command.name);
             if (command.kind==="task") openList("open");
             if (command.kind==="note") {
               Object.assign(viewState.latest,{filter:"all",mode:"feed",search:"",topic:"",scroll:0});
@@ -147,8 +152,9 @@ if (snapshot.live && location.protocol === "http:") {
         } finally { busy=false; indicator(); }
       },"solid-action");
       actions.append(cancel,save);
-      const subject=element("p","edit-subject",task?.title||command.text);
-      const topic=task?.topic||command.topic;
+      const subject=element("p","edit-subject",reference?
+        "Link this name only to “"+reference.title+"”. Other notes stay separate.":task?.title||command.text);
+      const topic=task?.topic||reference?.topic||command.topic;
       const target=element("details","save-target");
       target.append(element("summary","",[snapshot.archive.name,topic && topicLabel(topic)].filter(Boolean).join(" · ")),
         element("small","",destination()));
@@ -363,6 +369,16 @@ if (snapshot.live && location.protocol === "http:") {
         bar("Registry entries",c.registry.included,c.registry.total,
           "Entries without an approved source stay outside this view.");
       }
+      const people=snapshot.people_coverage;
+      if (people?.unlinked) {
+        box.append(element("p","",quantity(people.new_names,"new name")+" · "+
+          quantity(people.possible_matches,"possible match","possible matches")+" to compare with existing profiles."));
+        box.append(actionButton("Review "+quantity(people.unlinked_names,"name"),
+          ()=>showPeopleFilter("review"),"text-button"));
+      }
+      if (people?.without_name_inventory) {
+        box.append(element("p","",quantity(people.without_name_inventory,"note")+" without a name inventory. Search still checks their text."));
+      }
       if (c?.exact) box.append(element("p","",quantity(c.exact,"task")+" linked by exact wording, topic and date."));
       w.append(box);
     }
@@ -387,7 +403,7 @@ if (snapshot.live && location.protocol === "http:") {
         w.append(element("h3","","Pending changes"));
         for (const row of state.pending) {
           const box=element("article","pending-row");
-          const subject=snapshot.items.find(a=>a.id===row.command?.id)?.title||row.command?.text||"Task update";
+          const subject=snapshot.items.find(a=>a.id===row.command?.id)?.title||row.command?.text||row.command?.name||"Task update";
           box.append(element("strong","",subject),element("p","",{
             queued:"Queued for reconnect",sending:"Saving…",conflict:"Changed elsewhere. Check memory before editing again.",
             uncertain:"Save unconfirmed. Verify memory before making another edit.",review:"Check this edit before resubmitting."
@@ -585,7 +601,7 @@ if (snapshot.live && location.protocol === "http:") {
         e.preventDefault();choose("capture");body.querySelector("textarea")?.focus();
       }
     });
-    return {draw,indicator,refresh,remember,openTask};
+    return {draw,indicator,refresh,remember,openTask,reviewPerson};
   })();
   updateBriefEntry();
   live.indicator();

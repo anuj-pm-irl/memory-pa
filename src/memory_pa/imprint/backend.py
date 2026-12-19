@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import uuid
 from dataclasses import dataclass
 from datetime import date
 from importlib.metadata import entry_points
@@ -11,6 +12,7 @@ from typing import Protocol
 from ..board import workspace_snapshot
 from ..errors import Conflict, MemoryPAError, ReviewRequired
 from ..memory import Workspace
+from ..people import pending_person, verify_person
 from ..records import check_text, normalize
 from ..storage import open_storage
 from .install import MANIFEST, bundle
@@ -71,6 +73,9 @@ def validate_command(board, command):
     for value in command.values():
         check_text(value)
     kind = command.get("kind")
+    if kind == "person" and set(command) == {"kind", "operation", "source", "name"}:
+        pending_person(board, command)
+        return
     if kind == "status" and set(command) == {"kind", "operation", "id", "state"}:
         item = next((row for row in board["items"] if row["id"] == command["id"]), None)
         if not item or item.get("locked"):
@@ -140,7 +145,7 @@ class WorkspaceBackend:
             raise MemoryPAError(
                 "Preview memory-pa upgrade --json to update this workspace's Imprint bundle."
             )
-        board = workspace_snapshot(workspace)
+        board = workspace_snapshot(workspace, writable=self.name != "Demo")
         for entity in board["entities"]:
             for mention in entity["mentions"]:
                 mention["shared_note"] = True
@@ -180,6 +185,11 @@ class WorkspaceBackend:
 
     def verify(self, view, command):
         """Check that this operation, not just a newer revision, was committed."""
+        if command["kind"] == "person":
+            receipt_id = uuid.uuid5(uuid.UUID(hex=view.workspace_id), "person:" + command["operation"])
+            if not verify_person(view.board, command, expected_id=f"ent-{receipt_id.hex}"):
+                raise Conflict("The new profile is missing its source.")
+            return
         receipt = {"provider": "imprint", "account": view.workspace_id, "id": command["operation"]}
         note = next(
             (n for n in view.board["notes"] if n["origin"].get("external") == receipt), None
@@ -211,6 +221,9 @@ class WorkspaceBackend:
             raise Conflict("The selected workspace changed.")
         operation = command["operation"]
         kind = command["kind"]
+        if kind == "person":
+            files = workspace.add_person(command["source"], command["name"], operation)
+            return self.store.publish(head.token, files)
         if kind == "status":
             action, evidence = workspace.actions[command["id"]]
             topic = evidence["topic"]

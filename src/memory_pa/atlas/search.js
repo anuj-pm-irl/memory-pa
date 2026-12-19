@@ -69,7 +69,7 @@ const MemorySearch = (() => {
     return rank;
   }
   function build(board,notes,records) {
-    const people=new Map(), documents=new Map();
+    const people=new Map(), documents=new Map(), spellings=new Map();
     const entities=[];
     function add(doc,value,label,view,rank) {
       if (!value || typeof value!=="string" || doc.seen.has(value)) return;
@@ -98,8 +98,14 @@ const MemorySearch = (() => {
       }
       add(doc,n.text,"Raw text","raw",2);
       add(doc,n.note_prefix,"Saved note","original",5);
+      for (const [word,hint] of Object.entries(n.name_spellings||{})) {
+        if (!n.name_mentions?.includes(word) || typeof hint!=="string") continue;
+        const key=fold(hint);
+        if (!spellings.has(key)) spellings.set(key,[]);
+        spellings.get(key).push({id:n.id,word});
+      }
       for (const name of n.name_mentions||[]) {
-        if (typeof name!=="string" || !name || ![n.note_prefix,n.text].some(s=>s?.includes(name))) continue;
+        if (typeof name!=="string" || !name || ![n.title,n.note_prefix,n.text].some(s=>s?.includes(name))) continue;
         const key=name.toLowerCase();
         if (!people.has(key)) people.set(key,{name,names:[field(name)],notes:[]});
         const item=people.get(key);
@@ -127,20 +133,24 @@ const MemorySearch = (() => {
     const byId=new Map(entities.map(item=>[item.node.id,item]));
     const questions=(board.records||[]).filter(r=>r.type==="review" &&
       r.data.review_kind==="identity" && r.data.status==="needs_review" && r.endpoints.length>1);
-    return {board,entities,documents,people:[...people.values()],byId,questions};
+    return {board,entities,documents,people:[...people.values()],byId,questions,spellings};
   }
   function terms(index,value) {
     const q=query(value);
     q.aliases=[];
     q.candidates=new Map();
-    if (!q.key || q.key.length<3) return q;
+    if (!q.key || q.key.length<2) return q;
+    for (const item of index.spellings.get(q.key)||[]) {
+      if (!q.candidates.has(item.id)) q.candidates.set(item.id,[]);
+      q.candidates.get(item.id).push({...query(item.word),spelling:true});
+    }
     const named=index.entities.filter(e=>nameRank(e.names,q)<=1);
     // Follow explicitly recorded spellings. Never associate a new person
     // with a note, or invent a transliteration, in response to a search.
     for (const {node,names} of named) {
       for (const f of names) {
-        if (f.key===q.key || f.key===q.reverse || f.key.length<3) continue;
-        if (q.words.length>1 && !f.key.includes(" ")) continue;
+        if (f.key===q.key || f.key===q.reverse || f.key.length<2) continue;
+        if (q.words.length>1 && !f.key.includes(" ") && !node.aliases?.includes(f.value)) continue;
         q.aliases.push(query(f.value));
       }
       for (const r of index.questions) {
@@ -158,20 +168,31 @@ const MemorySearch = (() => {
     }
     return q;
   }
+  // Suggested identity matches need complete words in the source itself.
+  // The finder still accepts partial input while the user types.
+  function namePassage(doc,q) {
+    for (const term of [q,...(q.aliases||[])]) {
+      if (!term.key) continue;
+      const hit=doc.fields.find(f=>!["facts","links"].includes(f.view) && f.rank!==4 &&
+        (" "+f.key+" ").includes(" "+term.key+" "));
+      if (hit) return {...hit,term:term.raw};
+    }
+  }
   function lookup(doc,q) {
     if (!q.raw) return {view:"summary",rank:0};
     // Prefer a name in the supplied text over a later annotation about it.
     const direct=doc.fields.find(f=>match(f,q));
     if (direct && (direct.rank<2 || direct.view==="raw")) return direct;
     for (const alias of q.aliases||[]) {
-      const hit=doc.fields.find(f=>match(f,alias));
+      const hit=doc.fields.find(f=>(" "+f.key+" ").includes(" "+alias.key+" "));
       if (hit && (!direct || hit.rank<direct.rank || hit.view==="raw"))
         return {...hit,term:alias.raw,rank:6,label:"Alternate spelling · "+hit.label};
     }
     if (direct) return direct;
     for (const candidate of q.candidates?.get(doc.note.id)||[]) {
-      const hit=doc.fields.find(f=>match(f,candidate));
-      if (hit) return {...hit,term:candidate.raw,rank:7,label:"Possible match · "+hit.label};
+      const hit=candidate.spelling?namePassage(doc,candidate):doc.fields.find(f=>match(f,candidate));
+      if (hit) return {...hit,term:candidate.raw,rank:7,
+        label:(candidate.spelling?"Possible spelling · ":"Possible match · ")+hit.label};
     }
   }
   function passages(index,q,pool) {
@@ -200,9 +221,10 @@ const MemorySearch = (() => {
     const raw=doc?.fields.find(f=>f.view==="raw") || field(note.text);
     const q=terms(index,term);
     if (match(raw,q)) return term;
-    return q.aliases.find(alias=>match(raw,alias))?.raw || "";
+    return [...q.aliases,...(q.candidates.get(note.id)||[])].find(alias=>
+      (" "+raw.key+" ").includes(" "+alias.key+" "))?.raw || "";
   }
-  return {build,query,terms,span,excerpt,nameRank,passages,partialTitles,lookup,rawTerm};
+  return {build,query,terms,span,excerpt,nameRank,passages,partialTitles,lookup,rawTerm,namePassage};
 })();
 
 let finderIndex;

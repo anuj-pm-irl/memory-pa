@@ -46,6 +46,12 @@ The tools on the right open one view at a time. On narrow screens, close the she
 
 Read-only sessions disable workspace edits, queue publication and dismissal. Stars, discovery progress and reading position stay on this computer. Changing a task never sends messages, edits an external recording or executes the task itself.
 
+### Find a missing person
+
+Open **People → Review**. New names appear first. Expand a name to inspect its source. If the name is clear, choose **Create profile**, check the note and confirm. The profile cites just that note. The original text stays intact. **Compare profiles** shows existing candidates when a name could refer to someone already saved. Use your agent to confirm identity before connecting records.
+
+Run `memory-pa people --json` for the same source-by-source list and the revision it describes. A reference counts one spelling per note. An unlinked reference can be another mention of an existing person. The checks cover structured roles, known spellings in the original and approved inventories supplied by adapters. They cannot discover every new name in free speech. Full-text search remains available independently of people coverage.
+
 ## How a change arrives
 
 | Source | What triggers a refresh |
