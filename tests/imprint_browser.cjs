@@ -10,7 +10,7 @@ const assert = require("node:assert/strict");
 const {pathToFileURL} = require("node:url");
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "imprint-browser-"));
 const remote=path.join(temp,"review.git");
-const env={...process.env,MEMORY_PA_CONFIG:path.join(temp,"settings.json"),MEMORY_PA_CACHE:path.join(temp,"cache"),
+const env={...process.env,MEMORY_PA_NO_UPDATE_CHECK:"1",MEMORY_PA_CONFIG:path.join(temp,"settings.json"),MEMORY_PA_CACHE:path.join(temp,"cache"),
   MEMORY_PA_STORE:"git+"+pathToFileURL(remote),MEMORY_PA_GIT_BRANCH:"review",GIT_ALLOW_PROTOCOL:"file"};
 function cli(args, body) {
   return JSON.parse(execFileSync("memory-pa",[...args,"--json"],{env,input:body,encoding:"utf8"}));

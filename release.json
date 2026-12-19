@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "version": "0.2.1",
+  "minimum_python": "3.11",
+  "workspace_format": 1,
+  "minimum_reader": "0.2.1",
+  "workspace_change": "managed",
+  "highlights": [
+    "Your agent can tell you when a stable release is ready and ask before upgrading.",
+    "Review changes in Imprint, snooze the reminder or skip a release on this device.",
+    "Preview a version-specific update and back up the selected workspace before installation."
+  ]
+}

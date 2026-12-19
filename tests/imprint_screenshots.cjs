@@ -10,7 +10,7 @@ assert(process.argv[2], "Pass a new output directory for the fictional screensho
 const out = path.resolve(process.argv[2]);
 fs.mkdirSync(out);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(),"imprint-screens-"));
-const env={...process.env,MEMORY_PA_CONFIG:dir+"/config",MEMORY_PA_CACHE:dir+"/cache",MEMORY_PA_STORE:dir+"/store",GIT_ALLOW_PROTOCOL:"file"};
+const env={...process.env,MEMORY_PA_NO_UPDATE_CHECK:"1",MEMORY_PA_CONFIG:dir+"/config",MEMORY_PA_CACHE:dir+"/cache",MEMORY_PA_STORE:dir+"/store",GIT_ALLOW_PROTOCOL:"file"};
 delete env.MEMORY_PA_MAC_UNLOCK;
 function cli(...args){
   return JSON.parse(execFileSync("memory-pa",[...args,"--json"],{env,encoding:"utf8",cwd:dir}));

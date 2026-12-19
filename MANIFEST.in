@@ -1,8 +1,10 @@
+include release.json
 include AGENTS.md CLAUDE.md CONTRIBUTING.md
 recursive-include docs *.md
 recursive-include docs/media *.gif *.png
 recursive-include examples/workspace *.json *.md
 recursive-include skills *.md
 recursive-include benchmarks/stark-archive *.md *.json *.py
+include tests/imprint_updates.cjs
 include tests/imprint_browser.cjs
 include tests/imprint_screenshots.cjs

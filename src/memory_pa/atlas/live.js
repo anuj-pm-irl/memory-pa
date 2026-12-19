@@ -22,6 +22,7 @@ if (snapshot.live && location.protocol === "http:") {
     document.body.append(notices);
     let busy=false, fetching=null, timer, disconnected=false;
     let state=snapshot.live;
+    const updates=imprintUpdates(post,announce,refresh);
     // The graph adds evidence pointers and groups reviewed references on its own copy.
     let source = JSON.parse($("data").textContent);
     $("data").textContent="";
@@ -55,6 +56,7 @@ if (snapshot.live && location.protocol === "http:") {
       return state.health==="live" ? "Synced" : "Check sync";
     }
     function indicator() {
+      updates.show(state.update);
       const text=statusText();
       if (syncChip.textContent!==text) syncChip.textContent=text;
       syncChip.classList.toggle("warn",disconnected||state.health!=="live"||!!state.pending.length);
@@ -404,6 +406,7 @@ if (snapshot.live && location.protocol === "http:") {
         finally {button.disabled=false;}
       },"solid-action");
       hero.append(button);w.append(hero);
+      if (state.update) w.append(updates.shortcut());
       if (snapshot.branch) w.append(element("p","sync-branch","Branch · "+snapshot.branch));
       if (state.pending.length) {
         w.append(element("h3","","Pending changes"));
@@ -559,7 +562,7 @@ if (snapshot.live && location.protocol === "http:") {
           $("reconnect").close();
           $("reconnect").remove();
         }
-        const changed=state.health!==updated.health||state.syncing!==updated.syncing||
+        const changed=state.update?.latest!==updated.update?.latest||state.health!==updated.health||state.syncing!==updated.syncing||
           JSON.stringify(state.pending)!==JSON.stringify(updated.pending) || disconnected;
         disconnected=false;
         if (board || delta) {

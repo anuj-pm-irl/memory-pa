@@ -93,7 +93,9 @@ class ImprintCLI(unittest.TestCase):
                 store = LocalStorage(folder)
                 self.env["MEMORY_PA_STORE"] = str(folder)
                 prior = store.publish(None, {**empty_workspace(), "AGENTS.md": guide})
-                self.assertEqual(self.call("upgrade")["files"], ["AGENTS.md"])
+                preview = self.call("upgrade")
+                self.assertEqual(preview["files"], ["AGENTS.md"])
+                self.assertEqual(preview["custom_guides"], [])
                 self.assertEqual((folder / "AGENTS.md").read_bytes(), guide)
                 self.call("upgrade", "--apply", "--if-revision", prior)
                 self.assertEqual((folder / "AGENTS.md").read_bytes(), AGENT_GUIDE)
@@ -104,6 +106,7 @@ class ImprintCLI(unittest.TestCase):
         base = self.store.publish(None, {**empty_workspace(), "AGENTS.md": PRE_IMPRINT_GUIDE})
         text = b"My own workflow\n"
         (self.target / "AGENTS.md").write_bytes(text)
+        self.assertEqual(self.call("upgrade")["custom_guides"], ["AGENTS.md"])
         self.call("upgrade", "--apply", "--if-revision", base)
         self.assertEqual((self.target / "AGENTS.md").read_bytes(), text)
 

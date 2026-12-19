@@ -265,6 +265,7 @@ class PortalTests(StoreCase):
     def setUp(self):
         super().setUp()
         self.start()
+        self.enterContext(patch.dict("os.environ", MEMORY_PA_NO_UPDATE_CHECK="1"))
         self.portal = self.enterContext(Portal(self.engine))
         thread = threading.Thread(target=self.portal.serve_forever, args=(0.02,), daemon=True)
         thread.start()
@@ -308,6 +309,25 @@ class PortalTests(StoreCase):
                     cookie = headers["Set-Cookie"].split(";")[0]
                     self.assertEqual(self.request("/connected", Cookie=cookie)[0], 200)
                     self.assertIn("Rainy Robot", self.request("/", Cookie=cookie)[2])
+
+    def test_update_preferences_require_a_session_and_cannot_install(self):
+        req = {"action": "snooze", "version": "2.0.0"}
+        self.assertEqual(self.request("/updates", req)[0], 403)
+        _, headers, _ = self.request("/session", {"key": self.portal.key})
+        cookie = headers["Set-Cookie"].split(";")[0]
+        self.assertEqual(self.request("/updates", req, Cookie=cookie, Origin="null")[0], 403)
+        self.portal.notices.notice = {"latest": "2.0.0", "installed": "1.0.0"}
+        with patch("memory_pa.imprint.notices.updates.check") as check:
+            for action in ("apply", "preview", "install", "check"):
+                self.assertEqual(
+                    self.request("/updates", {**req, "action": action}, Cookie=cookie)[0], 400
+                )
+            self.assertEqual(self.request("/updates", {**req, "url": "other"}, Cookie=cookie)[0], 400)
+            check.assert_not_called()
+            self.assertEqual(self.request("/updates", req, Cookie=cookie)[0], 200)
+            check.assert_called_once_with(action="snooze", target="2.0.0")
+            self.assertEqual(self.request("/updates", req, Cookie=cookie)[0], 409)
+            self.assertEqual(self.request("/update/apply", req, Cookie=cookie)[0], 404)
 
     def test_session_and_write_boundary(self):
         self.assertNotIn("Rainy Robot", self.request()[2])

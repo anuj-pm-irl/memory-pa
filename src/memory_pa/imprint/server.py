@@ -26,6 +26,7 @@ from ..errors import (
 from ..files import parse_json
 from .index import encode, exclusive
 from .install import brand, template
+from .notices import Notices
 
 CONNECT = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>Imprint · __TITLE__</title>
@@ -151,6 +152,7 @@ class Portal(ThreadingHTTPServer):
         self.syncing = threading.Event()
         self.helper = mac_helper()
         self.unlock_lock = threading.Lock()
+        self.notices = Notices() if engine.backend.name != "Demo" else None
         self.challenges = {}
         self.key = secrets.token_urlsafe(32)
         super().__init__(("127.0.0.1", port), Handler)
@@ -262,6 +264,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/connected":
             return self.respond({})
         status = self.server.state()
+        if self.server.notices and path.path in ("/", "/state"):
+            status["update"] = self.server.notices.current()
         if path.path == "/state":
             if status["health"] != "blocked":
                 old = parse_qs(path.query).get("revision", [None])[0]
@@ -345,6 +349,9 @@ class Handler(BaseHTTPRequestHandler):
             if not self.authorized():
                 return self.respond({}, 403)
             engine = self.server.engine
+            if self.path == "/updates" and self.server.notices:
+                self.server.notices.decide(req)
+                return self.respond({})
             if self.path == "/preference":
                 engine.index.set_preference(req.get("key"), req.get("value"))
                 return self.respond({})

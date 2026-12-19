@@ -2,13 +2,26 @@
 
 **Give your agents a shared memory you can open, check and edit.** Save a meeting once. In a new chat, ask who took an action, open the original passage and mark the task done. The next agent sees the update in the same workspace.
 
-[Set up in chat](#start-in-chat) · [Upgrade an existing workspace](#update-in-chat) · [Explore Imprint](docs/imprint.md) · [Release notes](https://github.com/anuj-pm-irl/memory-pa/releases/tag/v0.2.0)
+[Set up in chat](#start-in-chat) · [Upgrade an existing workspace](#update-in-chat) · [Explore Imprint](docs/imprint.md) · [Release notes](https://github.com/anuj-pm-irl/memory-pa/releases/tag/v0.2.1)
 
 <img src="docs/media/imprint-person.png" width="900" alt="Imprint shows Happy Hogan connected to Sam Wilson and the Field Kitchen. His profile lists three dated facts, each linked to its original note.">
 
 *The fictional Stark Archive in Imprint. Choose a fact to open the [original text](docs/media/imprint-source.png) or follow a line to see why two records are connected.*
 
-## What’s new in v0.2.0
+## What’s new in v0.2.1
+
+**Your agent can ask when an update is available.** Keep using your own private repo, local folder or S3 workspace. On the first memory request of a chat, an agent following the new guide checks for a stable release. It answers your question first, then offers a review, a reminder in a week, or a way to skip that version.
+
+**Already using v0.1.x or v0.2.0?** [Send this one-time upgrade request](#update-in-chat) on each computer and refresh the shared guidance once. Older installations have no release checker. If you customized your instructions, the agent can merge just the reminder with your approval.
+
+<img src="docs/media/imprint-updates.png" width="760" alt="Imprint’s What’s new sheet shows a version comparison, highlights and controls to copy a review request, snooze or skip.">
+
+*Illustrative future release using fictional data. Open the small update icon on the right of Imprint for a summary and a request you can paste into your agent chat.*
+
+- **You decide twice.** Review the tool update first. Review the exact workspace files before a private Git commit or any other store write. The installer verifies a private backup and rechecks the selected workspace.
+- **Checks stay quiet.** One automatic check per day on this device while in use. The public release request contains no notes, repository address or workspace ID. No background job is required. [Controls, privacy and recovery](docs/commands.md#update-memory-pa)
+
+## Imprint in v0.2.0
 
 | In Imprint | What you can do |
 | --- | --- |
@@ -20,7 +33,7 @@
 
 **For agents** · `memory-pa skill` prints the instructions for the installed version. `memory-pa people --json` lists name coverage and unresolved mentions. Use `expected_people` on import to check the names you found in the source. [Capture workflow](docs/note-takers.md) · [Upgrade instructions](docs/commands.md#update-memory-pa)
 
-**Already on v0.1.x?** [Update in chat](#update-in-chat) before opening your own map. Once the app files are added, older readers cannot open that workspace. Update every agent that shares it.
+Agents through v0.1.6 cannot read the Imprint bundle. Coordinate the update on every computer that shares the workspace.
 
 ## Start in chat
 
@@ -80,10 +93,11 @@ Completing a task updates memory. Sending a reminder takes separate authorizatio
 Paste this into the agent that already works with your memory.
 
 ```text
-Upgrade my existing memory-pa installation using the latest stable release.
-Check my store, branch and workspace ID, make a private backup, and show
-me the changes before applying them. Keep my notes and custom workflows.
-Verify an existing note, check sync and open Imprint when done.
+Review the latest stable memory-pa release for my existing workspace.
+Check the store, branch and ID. Ask before installing, back up my memory,
+then show me any workspace changes and ask before writing them.
+Keep my notes and workflows. Check that my agent will offer future updates.
+Verify a known note, check sync and reopen Imprint when done.
 Follow https://github.com/anuj-pm-irl/memory-pa/blob/main/skills/memory-pa/SKILL.md#update-memory-pa
 ```
 
@@ -95,7 +109,7 @@ The agent updates the installed tool, then previews the change to your existing 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Git](https://git-scm.com/install), then run these in Terminal or PowerShell.
 
 ```sh
-uv tool install --python 3.11 "git+https://github.com/anuj-pm-irl/memory-pa.git@v0.2.0"
+uv tool install --python 3.11 "git+https://github.com/anuj-pm-irl/memory-pa.git@v0.2.1"
 memory-pa demo
 memory-pa --store "~/Memory PA" init --remember
 ```

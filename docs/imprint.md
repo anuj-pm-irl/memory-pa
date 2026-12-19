@@ -98,6 +98,12 @@ This starts a local process for the selected store. There is no login item or au
 
 `memory-pa sync --status` reads cached information only. `memory-pa sync` checks the provider once. `memory-pa sync --rebuild --read-only` validates and recreates the indexed records while keeping device preferences and pending requests. Stop the service before maintenance.
 
+## Release reminders
+
+While you use an authenticated portal, a small update icon appears on the right when a newer stable release is available. Open **What’s new** there or through **Memory sync**. Choose **Copy request for agent** and paste it into your agent chat to review compatibility and the proposed changes. Copying sends nothing and leaves the app and workspace unchanged.
+
+**Remind me in a week** and **Skip this version** also apply to your agent on this computer. Opening Imprint never consumes your agent’s first reminder. The demo and exported boards do not check for releases. If GitHub is unavailable, the portal keeps working. See [release checks and opt-out](commands.md#update-memory-pa).
+
 ## Upgrade a private workspace
 
 1. Check the current store, branch, version and workspace ID. Resolve pending edits, stop the service and make a private backup using the working version. If testing on Git, use a branch created from the intended workspace revision. An empty branch creates a separate workspace.
@@ -130,7 +136,7 @@ Implement the [backend protocol](../src/memory_pa/imprint/backend.py). Return a 
 
 ## Optional Mac sign-in
 
-A Mac with Apple’s command line developer tools can authenticate you directly from the portal. From the trusted [v0.2.0 checkout](https://github.com/anuj-pm-irl/memory-pa/tree/v0.2.0), compile the included helper. This example uses the active Command Line Tools SDK when available and otherwise lets Xcode select its SDK. It leaves your system-wide developer settings unchanged.
+A Mac with Apple’s command line developer tools can authenticate you directly from the portal. From the trusted [v0.2.1 checkout](https://github.com/anuj-pm-irl/memory-pa/tree/v0.2.1), compile the included helper. This example uses the active Command Line Tools SDK when available and otherwise lets Xcode select its SDK. It leaves your system-wide developer settings unchanged.
 
 ```sh
 (

@@ -9,7 +9,7 @@ from importlib.metadata import version
 from importlib.resources import files
 from pathlib import Path
 
-from . import providers
+from . import providers, update_commands
 from .board import workspace_snapshot, write_board, write_snapshot_board
 from .errors import Conflict, MemoryPAError, ReviewRequired, UncertainWrite
 from .files import (
@@ -29,7 +29,7 @@ from .memory import MAX_SOURCE_BYTES, Workspace, empty_workspace
 from .settings import remember, select_store, settings_data
 from .storage import open_storage
 from .storage.local import LocalStorage
-from .workspace_guide import GUIDES, with_guides
+from .workspace_guide import GUIDES, OLDER_GUIDES, with_guides
 
 SECTIONS = ("title", "summary", "decisions", "action-items", "entities", "source-text")
 
@@ -286,7 +286,26 @@ def _board(args, workspace):
     _output(args, {"path": str(path)}, [str(path)])
 
 
+def _custom_guides(store, upgraded):
+    """Surface private instructions an agent must merge deliberately, including local copies."""
+    custom = set()
+    for name, guide in GUIDES.items():
+        if upgraded.get(name) != guide:
+            custom.add(name)
+        if isinstance(store, LocalStorage):
+            target = store.root / name
+            known = (guide, *OLDER_GUIDES) if name == "AGENTS.md" else (guide,)
+            if target.is_symlink() or target.exists() and (
+                not target.is_file() or target.stat().st_size > MAX_FILE_BYTES
+                or target.read_bytes() not in known
+            ):
+                custom.add(name)
+    return sorted(custom)
+
+
 def _dispatch(args):
+    if args.command == "update":
+        return update_commands.dispatch(args, _output)
     if args.command == "skill":
         guide = files("memory_pa.agent").joinpath("SKILL.md").read_text(encoding="utf-8")
         if args.json:
@@ -420,6 +439,7 @@ def _dispatch(args):
             raise Conflict("The workspace changed since the preview. Review the upgrade again.")
         upgraded = with_imprint(with_guides(head.files, upgrading=True))
         changes = sorted(name for name in upgraded if upgraded[name] != head.files.get(name))
+        private_guides = _custom_guides(store, upgraded)
         revision = head.token
         status = "ready" if changes else "current"
         if args.apply:
@@ -437,6 +457,7 @@ def _dispatch(args):
                 "workspace_id": workspace.id,
                 "revision": revision,
                 "files": changes,
+                "custom_guides": private_guides,
                 "version": version("memory-pa"),
                 "notes": len(workspace.sources),
                 "entities": len(workspace.entities),
@@ -446,7 +467,9 @@ def _dispatch(args):
                     "ready": "Workspace guidance or Imprint updates available. Run upgrade --apply to install it.",
                     "current": "Workspace guidance and Imprint are current.",
                     "upgraded": "Installed workspace guidance and Imprint.",
-                }[status]
+                }[status],
+                *(["Preserved custom instructions in " + ", ".join(private_guides)
+                   + ". Review the update reminder in memory-pa skill."] if private_guides else []),
             ],
         )
     elif args.command == "search":
@@ -504,6 +527,7 @@ def parser():
         return sub
 
     imprint.register(command)
+    update_commands.register(command)
     board = command("board", "create an interactive HTML memory board")
     board_input = board.add_mutually_exclusive_group()
     board_input.add_argument("--demo", action="store_true", help="use the fictional archive")

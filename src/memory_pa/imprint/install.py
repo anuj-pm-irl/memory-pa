@@ -52,6 +52,7 @@ def template() -> str:
         "imprint.js",
         "canvas.css",
         "live.css",
+        "updates.js",
         "live.js",
     ):
         content = package.joinpath("atlas", name).read_text(encoding="utf-8")

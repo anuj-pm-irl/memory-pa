@@ -12,7 +12,45 @@ Run `memory-pa imprint --demo` for a temporary, read-only tour or `memory-pa imp
 
 ## Update memory-pa
 
-An update has two steps. Install the tool on each computer, then upgrade the shared workspace once. v0.2.0 keeps the existing Markdown, JSON and workspace ID. Its Imprint files are incompatible with readers through v0.1.6. Coordinate with other agents and importers before applying them.
+Install the tool on each computer, then upgrade the shared workspace once. v0.2.1 keeps the existing Markdown, JSON and workspace ID. Coordinate with other agents and importers before applying the managed files. Readers through v0.1.6 cannot open an Imprint workspace.
+
+### Find out when a release is available
+
+From v0.2.1, the installed skill and stock workspace guides tell agents to check during an interactive memory request. The agent answers the user first and asks once per stable version. Imprint checks while open. When both are closed, nothing runs. A new private repo needs no public upstream remote, webhook or access token. Workspaces created with v0.1.x or v0.2.0 need the [one-time upgrade](#1-check-and-back-up-the-current-workspace) below, including updated agent guidance.
+
+| Command | Result |
+| --- | --- |
+| `memory-pa update check --json` | Show the current status. Leave the agent reminder available. |
+| `memory-pa update check --notify --json` | Claim a reminder once for an interactive agent. Only prompt when `should_notify` is true. |
+| `memory-pa update check --refresh --json` | Request fresh release metadata. |
+| `memory-pa update snooze VERSION --days 7 --json` | Ask again after seven days of elapsed time, on the next interactive check. |
+| `memory-pa update dismiss VERSION --json` | Skip only this release. A newer version is eligible immediately on discovery. |
+
+Use the numeric `latest` value for `VERSION`. Refresh and preview can still inspect a skipped release. Release discovery checks the public GitHub Releases API and reads `release.json` from the public version tag for a newer release. GitHub receives a normal public web request, including your IP address. The checker never opens your memory or sends workspace details. No analytics or account sign-in are required. Release highlights are for display only.
+
+The installed version, public release metadata and reminder choices live in `~/.memory-pa/updates.json`. A regular private file selected with `MEMORY_PA_UPDATE_STATE` overrides this path. The agent and portal should use the same path. Successful and failed checks are cached for 24 hours per installed version. Set `MEMORY_PA_NO_UPDATE_CHECK=1` in the agent and service environments to disable checks, including explicit refreshes. Restart an existing portal after changing its environment. Offline or disabled checks never block memory work.
+
+### Review and install a future release
+
+Use the same environment, location, profile and branch throughout. Check `memory-pa config --json`, `memory-pa validate --json` and `memory-pa sync --status --json`. Resolve pending edits. Note a source to reopen and the current workspace ID and counts. Stop the local portal before applying.
+
+```sh
+memory-pa update preview --json
+```
+
+Review the highlights, version, minimum reader, installer, selected workspace revision and backup directory with the user. A preview contacts the provider but does not change the workspace. A `blocked` result means the service or pending edits need attention. For `manual`, resolve incompatible adapters, unsupported Python, a migration or missing release metadata with the release maintainer before using the original installer. Never substitute another workspace. For a `ready` result, use the exact `approval` value only with explicit installation approval.
+
+```sh
+memory-pa update apply --approve TOKEN --json
+```
+
+On Windows, use `python -m memory_pa update apply --approve TOKEN --json` with the interpreter from the previewed environment so the console launcher can be replaced. The updater supports a standalone `uv tool` installation, including the S3 extra, and a dedicated pip virtual environment. Use the manual procedure for editable installs, system packages, customized tool environments or adapters without verified backup support.
+
+Apply refreshes the release and rechecks the selected workspace. A changed release, digest or revision invalidates approval. Both the target and previous wheels are checked against GitHub release SHA-256 digests. Backups live under `backups` beside the preferences file. Each folder holds the two wheels, the selected revision and a verified export under `workspace` or a private adapter backup. Keep these folders private. They can contain full copies of your notes. Verify the reported version, store, counts and revision. Read `memory-pa skill` from the new installation. Follow [step 3](#3-review-and-apply-the-workspace-change) for the separate workspace review.
+
+If installation or verification fails, the updater attempts to reinstall and verify the prior package. It never resets a shared branch. Review the result before retrying. An interrupted process or failed rollback may require manual recovery. Retain custom settings, credentials and extra dependencies separately.
+
+### One-time or manual upgrade
 
 ### 1. Check and back up the current workspace
 
@@ -33,16 +71,16 @@ For a standard workspace, run `memory-pa export NEW_PRIVATE_FOLDER --json` with 
 Use the original environment and installer. For a folder or private Git, repeat the `uv` install with the new tag.
 
 ```sh
-uv tool install --python 3.11 "git+https://github.com/anuj-pm-irl/memory-pa.git@v0.2.0"
+uv tool install --python 3.11 "git+https://github.com/anuj-pm-irl/memory-pa.git@v0.2.1"
 ```
 
 For S3, keep the extra.
 
 ```sh
-uv tool install --python 3.11 "memory-pa[s3] @ git+https://github.com/anuj-pm-irl/memory-pa.git@v0.2.0"
+uv tool install --python 3.11 "memory-pa[s3] @ git+https://github.com/anuj-pm-irl/memory-pa.git@v0.2.1"
 ```
 
-For a `pip` installation, use the existing virtual environment and `python -m pip install --upgrade "git+https://github.com/anuj-pm-irl/memory-pa.git@v0.2.0"`. Use the named `memory-pa[s3] @ git+…` form above for S3. Keep adapter dependencies compatible. Use `uv tool dir --bin` to locate the executable if the shell still finds another version.
+For a `pip` installation, use the existing virtual environment and `python -m pip install --upgrade "git+https://github.com/anuj-pm-irl/memory-pa.git@v0.2.1"`. Use the named `memory-pa[s3] @ git+…` form above for S3. Keep adapter dependencies compatible. Use `uv tool dir --bin` to locate the executable if the shell still finds another version.
 
 Run `memory-pa --version`, `memory-pa config --json` and `memory-pa validate --json` again. Check the installed version, store, branch, profile, workspace ID, note count and entity count. Stop on an unexpected change. An agent can now read `memory-pa skill`, or `memory-pa skill --json` for the version and complete guide. If the agent loads a separate copy of `SKILL.md`, compare it with the new guide and preserve local edits.
 
@@ -52,7 +90,7 @@ Run `memory-pa --version`, `memory-pa config --json` and `memory-pa validate --j
 memory-pa upgrade --json
 ```
 
-For `ready`, review the proposed files with the user. The upgrade adds the managed `imprint/` bundle and updates missing or known stock guides. It preserves custom guides. A private Git workspace receives a commit on the selected branch. With authorization, replace `REVISION` with the exact revision from that preview and apply it. Skip the apply command when the preview reports `current`.
+For `ready`, review the proposed files with the user. For any `custom_guides`, compare the reminder section of `memory-pa skill` and ask before merging it by hand. A custom file is never overwritten by a managed upgrade. The upgrade adds the managed `imprint/` bundle and updates missing or known stock guides. It preserves custom guides. A private Git workspace receives a commit on the selected branch. With authorization, replace `REVISION` with the exact revision from that preview and apply it. Skip the apply command when the preview reports `current`.
 
 ```sh
 memory-pa upgrade --apply --if-revision REVISION --json

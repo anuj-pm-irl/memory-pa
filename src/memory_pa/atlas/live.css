@@ -406,3 +406,40 @@
 .live-portal .person-review>.text-button {margin-bottom:10px}
 .live-portal .person-review>summary {list-style:none}
 .live-portal .person-review summary strong {min-width:0}
+
+/* Update notices only appear for an available release. */
+.live-portal .imprint-rail .update-badge{color:var(--accent-ink)}
+.live-portal .update-panel {
+  width:min(448px,calc(100vw - 28px));max-height:calc(100dvh - 32px);overflow:auto;
+  border-radius:30px;margin:auto;border:1px solid #fff;padding:28px 30px 16px;color:var(--ink);
+  background:linear-gradient(150deg,#fff,#ffffffee);box-shadow:0 26px 72px #25203330,0 2px 6px #3322320a
+}
+.update-panel::backdrop {background:#29243333;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+.update-head {position:relative}
+.update-head .icon-button {position:absolute;right:-6px;top:-6px;width:36px;height:36px;background:#2524300a;border-radius:50%}
+.update-head .icon-button:hover {background:#25243014}
+.update-mark {
+  display:grid;place-items:center;width:56px;height:56px;background:var(--accent-fill);
+  border-radius:17px;color:white;box-shadow:inset 0 1px 3px #fff8,0 6px 13px #d11f4924
+}
+.update-mark svg {width:40px;height:40px}
+.update-head h2 {font-size:30px;line-height:1.12;letter-spacing:-1.15px;font-weight:680;margin:20px 0 7px}
+.update-version {display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:14px;color:var(--muted)}
+.update-version .icon {width:16px;height:16px}
+.update-version strong {color:var(--accent-ink);font-weight:620}
+.update-list {display:grid;gap:14px;list-style:none;margin:22px 0 16px;padding:0 0 22px;border-bottom:1px solid var(--line)}
+.update-list li {position:relative;padding-left:18px;line-height:1.45;font-size:15px;overflow-wrap:anywhere}
+.update-list li::before {content:"";position:absolute;left:1px;top:.52em;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.update-panel .update-help {font-size:13px;color:var(--muted);line-height:1.45;margin:0 0 14px}
+.live-portal .update-panel .solid-action {width:100%;font-size:15px;min-height:48px;border-radius:15px}
+.update-choices {display:flex;align-items:center;justify-content:space-evenly;gap:6px;margin-top:5px}
+.update-choices button {min-height:44px;font-size:13px;font-weight:540;color:#55555d}
+.update-choices button:hover {text-decoration:underline}
+.update-request {width:100%;min-height:85px;font:inherit;font-size:14px;border:1px solid var(--line);border-radius:12px;padding:8px}
+.update-shortcut {display:flex;align-items:center;gap:8px;color:var(--accent-ink);font-weight:600;font-size:14px;min-height:42px}
+.update-shortcut .icon {width:18px;height:18px}
+@media(max-width:480px) {
+  .live-portal .update-panel {padding:22px 20px 10px;border-radius:24px}
+  .update-list {gap:12px;margin-top:18px;padding-bottom:18px}
+  .update-choices button {font-size:12.5px}
+}

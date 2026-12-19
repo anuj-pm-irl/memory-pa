@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "memory-pa"
-version = "0.2.0"
+version = "0.2.1"
 description = "A personal memory workspace any agent can write to."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -14,7 +14,7 @@ dependencies = ["jsonschema>=4.23,<5", "referencing>=0.35,<1", "packaging>=23"]
 
 [project.optional-dependencies]
 s3 = ["boto3>=1.37,<2"]
-test = ["moto[s3]>=5.1,<6", "boto3>=1.37,<2"]
+test = ["moto[s3]>=5.1,<6", "boto3>=1.37,<2", "uv>=0.9,<1"]
 
 [project.scripts]
 memory-pa = "memory_pa.cli:main"
