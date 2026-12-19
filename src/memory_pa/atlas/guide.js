@@ -61,11 +61,13 @@ function newest(a, b) {
 let allMemories, archiveNames, notesById, notesBySource, recordsByNote, recordsByEntity, entitiesByName, sourceLocalIds, recordsById, archiveMarkerCount;
 function indexSnapshot(data) {
   snapshot = data;
+  finderIndex = undefined;
   if (snapshot.archive) groupReviewedReferences(snapshot);
   allMemories = snapshot.notes.sort(newest);
   archiveNames = new Map(snapshot.entities.map(entity => [entity.id, entity.name]));
   notesById = new Map(allMemories.map(note => [note.id, note]));
-  notesBySource = new Map(allMemories.flatMap(note => (note.source_ids || []).map(id => [id, note])));
+  notesBySource = new Map(allMemories.flatMap(note =>
+    [...(note.source_ids||[]),...(note.supplements||[]).map(s=>s.id)].map(id=>[id,note])));
   recordsByNote = new Map();
   recordsByEntity = new Map();
   for (const record of snapshot.records || []) {
@@ -154,7 +156,7 @@ function overviewEdges(nodes, trails) {
 function linkLabel(edge) {
   const record = edge.records[0];
   if (!record) return "Shared note";
-  return capital((record.kind || record.data?.kind || "Recorded link").replaceAll("_"," "));
+  return capital((record.label || record.data?.label || record.kind || record.data?.kind || "Recorded link").replaceAll("_"," "));
 }
 
 function loadArea(topic, preferred = "", updating = false) {
@@ -341,7 +343,7 @@ function dateLine(note) {
   line.append(AtlasArt.icon("calendar"), document.createTextNode(dateLabel(note.date)));
   return line;
 }
-function memoryCard(note) {
+function memoryCard(note,term="") {
   const card = element("article", "memory-card");
   const meta = dateLine(note);
   meta.append(document.createTextNode(" · " + topicLabel(note.topic)));
@@ -349,7 +351,7 @@ function memoryCard(note) {
   if (note.summary) card.append(element("p", "card-summary", note.summary));
   const actions = element("div", "card-actions");
   const summary = actionButton("Read summary", () => openMemory(note), "text-button");
-  const raw = actionButton("Raw text", () => openMemory(note, "raw"), "text-button");
+  const raw = actionButton("Raw text", () => openMemory(note, "raw", term), "text-button");
   summary.append(AtlasArt.icon("arrow"));
   raw.prepend(AtlasArt.icon("document"));
   actions.append(summary, raw);
@@ -373,7 +375,7 @@ function renderEntityFacts(query) {
     cite.setAttribute("aria-label", "Read summary of " + entry.note.title);
     cite.title = "Read saved summary";
     cite.append(AtlasArt.icon("document"), element("span", "", entry.note.title));
-    const raw = actionButton("Raw text", () => openMemory(entry.note, "raw"), "text-button raw-link");
+    const raw = actionButton("Raw text", () => openMemory(entry.note, "raw", snapshot.live ? selected.groupedReference||baseName(selected.name) : ""), "text-button raw-link");
     raw.setAttribute("aria-label", "Read raw text of " + entry.note.title);
     raw.append(AtlasArt.icon("arrow"));
     sources.append(cite, raw);
@@ -442,7 +444,7 @@ function renderConnections() {
     body.append(row);
   }
   if (snapshot.live && records.length) {
-    body.append(sectionTitle("Related records","document"),...records.map(recordCard));
+    body.append(sectionTitle("Related records","document"),...records.map(record=>recordCard(record)));
   }
 }
 function renderRecord(query = "", sourceId = "") {
@@ -458,7 +460,7 @@ function renderRecord(query = "", sourceId = "") {
   const local = sourceLocalIds.has(selected.id);
   info.append(element("span", "kicker", local || selected.context ? "Source reference" : capital(selected.kind)), name);
   const aliases = [...new Set([...(selected.aliases || []), ...selected.entries.map(entry => entry.name)])].filter(alias => alias !== selected.name);
-  if (selected.identity_status && selected.kind === "person") info.append(element("p", "alias", selected.identity_status === "source_local" ? "Source-local identity" : capital(selected.identity_status) + " identity"));
+  if (selected.identity_status && selected.kind === "person") info.append(element("p", "alias", selected.reference_label || (selected.identity_status === "source_local" ? "Identity limited to this source" : capital(selected.identity_status) + " identity")));
   if (selected.groupedReference) {
     info.append(element("p", "alias", "Includes a source reference with an identity match under review."));
   }
@@ -493,8 +495,9 @@ function renderRecord(query = "", sourceId = "") {
   const body = $("record-body");
   body.replaceChildren();
   if (recordTab === "facts") renderEntityFacts(query);
-  if (recordTab === "memories") body.append(...selected.entries.map(entry => memoryCard(entry.note)));
+  if (recordTab === "memories") body.append(...selected.entries.map(entry => memoryCard(entry.note,snapshot.live ? selected.groupedReference||baseName(selected.name) : "")));
   if (recordTab === "links") renderConnections();
+  else if (snapshot.live && selected.kind==="person") otherNameMatches(body,selected);
   if (snapshot.archive && !selected.trails.length) {
     const outside = area && acrossArchive.has(selected.id);
     const reviewed = selected.entries.every(entry => entry.note.standalone);

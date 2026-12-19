@@ -355,6 +355,14 @@ if (snapshot.live && location.protocol === "http:") {
       const grouped=state.counts.entities-snapshot.entities.length;
       bar("Entities on map",snapshot.entities.length,snapshot.entities.length,
         grouped>0?quantity(grouped,"source reference")+" grouped for display. Identity review is still open.":"");
+      if (c?.registry) {
+        bar("People",c.registry.people,c.registry.total_people,
+          c.registry.notes_with_people+" notes have a linked person. Search also checks text and transcripts.");
+        if (c.name_references) box.append(element("p","",c.name_references+" name mentions in "+
+          c.notes_with_references+" notes are listed separately in People."));
+        bar("Registry entries",c.registry.included,c.registry.total,
+          "Entries without an approved source stay outside this view.");
+      }
       if (c?.exact) box.append(element("p","",quantity(c.exact,"task")+" linked by exact wording, topic and date."));
       w.append(box);
     }
@@ -472,7 +480,7 @@ if (snapshot.live && location.protocol === "http:") {
       refreshMapControls();
       if (wasReading) {
         if (notesById.has(note)) {
-          openMemory(notesById.get(note),read.dataset.view);
+          openMemory(notesById.get(note),read.dataset.view,read.dataset.query);
           $("reader-body").scrollTop=noteScroll;
         } else read.close();
       }

@@ -36,9 +36,10 @@ function tabButtons(container, items, active, onSelect) {
   if (restoreFocus) container.querySelector('[aria-pressed="true"]').focus({preventScroll: true});
 }
 function markMatch(target, value, query) {
-  const index = query ? value.toLocaleLowerCase().indexOf(query) : -1;
-  if (index < 0) { target.textContent = value; return; }
-  target.replaceChildren(value.slice(0, index), element("mark", "", value.slice(index, index + query.length)), value.slice(index + query.length));
+  const bounds=MemorySearch.span(value,query);
+  if (!bounds) { target.textContent=value; return; }
+  const [start,end]=bounds;
+  target.replaceChildren(value.slice(0,start),element("mark","",value.slice(start,end)),value.slice(end));
 }
 function claimLabel(meta) {
   if (!meta) return "";
@@ -59,6 +60,11 @@ function evidenceDetails(meta, sources) {
   for (const id of sources) {
     const note = notesBySource.get(id);
     if (!note) continue;
+    const supplement=note.supplements?.find(s=>s.id===id);
+    if (supplement) {
+      details.append(actionButton(id+" · "+supplement.label,()=>openMemory(note,"summary",supplement.text),"citation"));
+      continue;
+    }
     const url = note.source_links?.[id];
     if (url && /^https?:\/\//i.test(url)) {
       const link = element("a", "citation", id + " · " + note.title + " ↗");
@@ -136,6 +142,21 @@ function renderSummary(note, query) {
   const summary = element("p", note.summary ? "full-summary" : "empty");
   markMatch(summary, note.summary || "No summary recorded.", query);
   fragment.append(summary);
+  for (const item of note.supplements||[]) {
+    const section=element("section","reader-section");
+    const passage=element("p");
+    markMatch(passage,item.text,query);
+    section.append(sectionTitle(item.label,item.clarification?"document":"calendar"),passage);
+    fragment.append(section);
+  }
+  if (query) {
+    for (const value of [note.headline,note.brief]) {
+      if (!value || value===note.title || value===note.summary || !MemorySearch.span(value,query)) continue;
+      const text=element("p");
+      markMatch(text,value,query);
+      fragment.append(sectionTitle("From your briefing","book"),text);
+    }
+  }
   if (note.decisions.length) {
     const section = element("section", "reader-section");
     const list = element("ul");
@@ -196,15 +217,15 @@ function renderSummary(note, query) {
 }
 function recordSearchText(record) {
   const data = record.data;
-  return [data.kind, data.outcome, data.status, data.summary, data.ambiguity, data.reason,
+  return [data.kind, data.label, data.outcome, data.status, data.summary, data.text, data.ambiguity, data.reason, data.next_step,
     ...record.endpoints.map(id => archiveNames.get(id)), ...(data.participants || []).map(p => p.role)]
     .filter(Boolean).join(" · ").replaceAll("_", " ").toLocaleLowerCase();
 }
-function recordCard(record) {
+function recordCard(record, query="") {
   const data = record.data;
   const card = element("section", "relation-evidence");
   card.dataset.record = record.id;
-  const label = data.kind || (record.type === "review" ? "Review question" : "Interaction");
+  const label = data.label || data.kind || (record.type === "review" ? "Review question" : "Interaction");
   card.append(element("h3", "", capital(label.replaceAll("_", " "))));
   const when = data.occurred_on || data.as_of || data.recorded_at;
   const displayDate = when && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(when)
@@ -213,7 +234,11 @@ function recordCard(record) {
     .filter(Boolean).join(" · ").replaceAll("_", " ");
   if (state) card.append(element("p", "row-meta", state));
   const prose = [data.summary, data.text, data.ambiguity, data.reason, data.next_step].filter(Boolean);
-  for (const text of prose) card.append(element("p", "", text));
+  for (const text of prose) {
+    const p=element("p");
+    markMatch(p,text,query);
+    card.append(p);
+  }
   const roles = new Map((data.participants || []).map(participant => [
     participant.endpoint_id,
     participant.source_local_endpoint_id ? participant.role + " · identity under review" :
@@ -247,7 +272,10 @@ function recordCard(record) {
       link.rel = "noreferrer noopener";
       line.append(link);
     }
-    line.append(element("blockquote", "", citation.passage));
+    const quote=element("blockquote");
+    markMatch(quote,citation.passage,query);
+    if (quote.querySelector("mark")) quotes.open=true;
+    line.append(quote);
     if(snapshot.live) quotes.append(line);
     else card.append(line);
   }
@@ -260,9 +288,9 @@ function recordCard(record) {
   card.append(evidenceDetails(data, record.source_ids));
   return card;
 }
-function renderNoteLinks(note) {
+function renderNoteLinks(note,query) {
   const fragment = document.createDocumentFragment();
-  for (const record of recordsByNote.get(note.id) || []) fragment.append(recordCard(record));
+  for (const record of recordsByNote.get(note.id) || []) fragment.append(recordCard(record,query));
   return fragment;
 }
 function renderNoteFacts(note, query) {
@@ -270,8 +298,14 @@ function renderNoteFacts(note, query) {
   if (!note.evidence.length) fragment.append(element("p", "empty", "No entity facts recorded in this memory."));
   for (const {node, entry} of note.evidence) {
     const section = element("section", "evidence-block");
-    section.append(entityChip(node));
-    if (entry.name !== node.name) section.append(element("p", "alias", "Recorded as " + entry.name));
+    const chip=entityChip(node);
+    if(query) markMatch(chip.lastElementChild,node.name,query);
+    section.append(chip);
+    if (entry.name !== node.name) {
+      const alias=element("p","alias");
+      markMatch(alias,"Recorded as "+entry.name,query);
+      section.append(alias);
+    }
     if (entry.facts.length) section.append(factList(entry.facts, query, entry.fact_meta));
     else section.append(element("p", "row-meta", "Mentioned without a recorded fact."));
     if (entry.basis) {
@@ -279,7 +313,7 @@ function renderNoteFacts(note, query) {
       const text = element("p");
       markMatch(text, entry.basis, query);
       basis.append(element("summary", "", "Why this mention is linked"), text);
-      if (query && entry.basis.toLocaleLowerCase().includes(query)) basis.open = true;
+      if (query && text.querySelector("mark")) basis.open = true;
       section.append(basis);
     }
     fragment.append(section);
@@ -289,7 +323,8 @@ function renderNoteFacts(note, query) {
 function renderRaw(note, query, full = false) {
   const fragment = document.createDocumentFragment();
   const text = element("pre", "raw-text");
-  markMatch(text, full ? (note.note_prefix || "") + note.text : note.text, query);
+  const term=snapshot.live && !full && query ? MemorySearch.rawTerm(searchIndex(),note,query) : query;
+  markMatch(text, full ? (note.note_prefix || "") + note.text : note.text, term);
   const details = element("details", "source-details");
   const fields = element("dl");
   const origin = note.origin;
@@ -326,7 +361,8 @@ function openMemory(note, view = "summary", query = "") {
   const changingNote = dialog.dataset.note !== note.id;
   dialog.dataset.note = note.id;
   dialog.dataset.view = view;
-  $("note-title").textContent = note.title;
+  markMatch($("note-title"),note.title,query);
+  dialog.dataset.query=query;
   $("note-meta").replaceChildren(
     element("span", "topic-pill", topicLabel(note.topic)),
     element("span", "", dateLabel(note.date)), element("span", "", "· " + capital(note.origin.kind))

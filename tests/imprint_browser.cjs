@@ -99,8 +99,9 @@ async function main(){
     await p.waitForSelector("#reconnect",{state:"detached"});
     assert.equal(await p.locator(".live-entry").inputValue(),"Keep this / draft");
     const updated=importNote({format_version:1,topic:"garden",title:"Kit Copper garden meeting",date:"2026-04-05",source:{kind:"meeting"},
-      entities:[{kind:"person",name:"Robin Lantern"}],
-      text:"Bring a green telescope to the glasshouse.",summary:"Green telescope",actions:[{text:"Bring telescope"}]});
+      entities:[{kind:"person",name:"Robin Lantern",facts:["Suggested asking Noa Linden about soil."]}],
+      text:"Bring a green telescope to the glasshouse. Ask Zoë   Vale and नीला जोशी about lenses.",
+      summary:"Green telescope",actions:[{text:"Bring telescope"}]});
     await p.waitForFunction(rev=>snapshot.archive.revision===rev,updated.revision);
     assert.equal(await p.locator(".live-entry").inputValue(),"Keep this / draft");
     assert.equal(await p.locator(".island").count(),2);
@@ -113,7 +114,60 @@ async function main(){
     await wait(".recall-option");
     await dock("people");
     await p.fill(".feed-query input","Kit Copper");
-    assert.deepEqual(await p.locator(".directory-row strong").allInnerTexts(),["Kit Copper","Robin Lantern"]);
+    // A title only proves a note match, never the identity of another linked person.
+    const directory=p.locator(".feed-query input");
+    assert.deepEqual(await p.locator(".directory-row strong").allInnerTexts(),["Kit Copper"]);
+    assert((await p.locator("#imprint-panel .mention-row strong").allInnerTexts()).includes("Kit Copper garden meeting"));
+    await directory.fill("Copper, KIT");
+    assert.deepEqual(await p.locator(".directory-row strong").allInnerTexts(),["Kit Copper"]);
+    for (const [term,tab,spelling] of [
+      ["Noa Linden","facts","Noa Linden"],["Zoe  Vale","raw","Zoë   Vale"],["नीला जोशी","raw","नीला जोशी"],
+    ]) {
+      await directory.fill(term);
+      assert.equal(await p.locator(".directory-row").count(),0);
+      await p.locator("#imprint-panel .mention-row").click();
+      await wait("#reader[open]");
+      assert.equal(await p.locator("#reader").getAttribute("data-view"),tab);
+      assert.equal(await p.locator("#reader-body mark").first().textContent(),spelling);
+      await p.click("#reader-close");
+      assert.equal(await directory.inputValue(),term);
+    }
+    await dock("projects");
+    await directory.fill("Rainy Robot Club");
+    assert.equal(await p.locator(".directory-row strong").innerText(),"Rainy Robot Club");
+    await p.keyboard.press("Control+k");
+    await p.fill("#search","Zoë Vale");
+    await p.locator("#finder [data-scope=entities]").click();
+    assert.equal(await p.locator("#library-list .activity-row strong").innerText(),"Kit Copper garden meeting");
+    await p.focus("#search");
+    await p.keyboard.press("Enter");
+    await wait("#reader[open] .raw-text mark");
+    await p.click("#reader-close");
+    // Adapters can supply reviewed spellings, mentions and unresolved identity questions.
+    // Exercise these on standalone synthetic objects without modifying the live board.
+    const discovery=await p.evaluate(()=>{
+      const n=(key,title,text)=>({id:key,topic:"garden",title,date:"2026-04-05",origin:{kind:"note"},
+        text,actions:[],decisions:[],captured_at:key,name_mentions:["नीला जोशी","Missing Label"]});
+      const a=n("a","Linden / Vale","Ask नीला जोशी about lenses.");
+      const b=n("b","Blue glass","Nila Jooshi asked about shapes.");
+      const person=(id,name,source,aliases=[])=>({id,name,kind:"person",aliases,
+        mentions:[{source_id:source,name,facts:[]}]});
+      const board={entities:[person("one","Nila Joshi","a",["नीला जोशी"]),person("two","Nila Jooshi","b")],
+        records:[{type:"review",endpoints:["one","two"],notes:["a","b"],data:{review_kind:"identity",status:"needs_review"}}]};
+      const index=MemorySearch.build(board,[a,b],new Map());
+      const q=MemorySearch.terms(index,"Nila Joshi");
+      const alias=MemorySearch.nameRank(index.entities[0].names,MemorySearch.query("नीला जोशी"));
+      const partial=MemorySearch.partialTitles(index,MemorySearch.query("Noa Linden"),[a,b]);
+      const other=MemorySearch.lookup(index.documents.get("b"),q);
+      const exact=MemorySearch.lookup(index.documents.get("a"),q);
+      const unlinked=MemorySearch.build({...board,records:[]},[a,b],new Map());
+      return {alias,partial:partial.map(o=>o.note.id),other:other.label,exact:exact.label,
+        raw:MemorySearch.rawTerm(index,a,q.raw),labels:index.people.map(x=>[x.name,x.notes.length]),
+        withoutReview:!!MemorySearch.lookup(unlinked.documents.get("b"),MemorySearch.terms(unlinked,"Nila Joshi"))};
+    });
+    assert.deepEqual(discovery,{alias:0,partial:["a"],other:"Possible match · Raw text",
+      exact:"Alternate spelling · Raw text",raw:"नीला जोशी",labels:[["नीला जोशी",1]],withoutReview:false});
+    console.log("PASS exact names, word order, source aliases, pending reviews, mentions, diacritics, Hindi and company search");
     await dock("todos");
     await p.fill(".feed-query input","Bring telescope");
     await p.click(".task-check");
@@ -141,16 +195,22 @@ async function main(){
     await p.locator("#map").focus();
     await p.keyboard.press("+");
     const zoom=await p.locator("#zoom").innerText();
+    await p.keyboard.press("Control+k");
+    await p.fill("#search","Fresh Sprout");
+    assert.equal(await p.locator("#library-list .activity-row").count(),0);
     const undated=importNote({format_version:1,topic:"garden",title:"Undated log",source:{kind:"note"},
-      text:"The greenhouse is open. </script><script>window.escaped=true</script>"});
+      text:"Fresh Sprout reports the greenhouse is open. </script><script>window.escaped=true</script>"});
     await p.waitForFunction(rev=>snapshot.archive.revision===rev,undated.revision);
+    assert.equal(await p.locator("#search").inputValue(),"Fresh Sprout");
+    assert.equal(await p.locator("#library-list .activity-row strong").innerText(),"Undated log");
+    await p.keyboard.press("Escape");
     assert.equal(await p.locator("#zoom").innerText(),zoom);
     assert.equal(await p.evaluate(()=>window.documentID),documentID);
     assert.equal(await p.evaluate(()=>window.escaped),undefined);
     await dock("latest");
     await p.click('[data-mode="feed"]');
     await p.click('[data-filter="all"]');
-    await p.getByText("Undated log",{exact:true}).last().click();
+    await p.locator(".update-row").filter({hasText:"Undated log"}).first().click();
     await p.click('#reader-tabs [data-tab="raw"]');
     await wait(".raw-text");
     assert((await p.locator(".raw-text").innerText()).includes("</script>"));

@@ -46,6 +46,7 @@ def template() -> str:
         "markers.js",
         "map.js",
         "canvas.js",
+        "search.js",
         "reader.js",
         "guide.js",
         "imprint.js",

@@ -36,7 +36,9 @@ Start on **Topics**. Select a topic to see the people, projects and meetings tha
 The tools on the right open one view at a time. On narrow screens, close the sheet to return to your place on the map.
 
 - **Latest** starts with up to five recent notes. Mark each as read, open a decision or linked task, or try quick recall. Use **All notes** for the full feed, date range and topic filters. The reader includes summaries, facts, current tasks, actions as recorded and raw text where available.
-- **People** and **Projects** open the evidence for a name. Check related records and any identity warnings before relying on a link.
+- **People** and **Projects** show matching profiles first, then passages from notes. Projects includes companies. Search in either view also reads the saved summary, facts and original text. Open a passage to see the matching words. A profile can show other name matches separately from its linked history.
+- Try either order for two-part names. Search tolerates punctuation, repeated spaces and Latin accents. It can follow a recorded spelling in another script. A partial title or an unresolved identity question is labelled separately. Neither creates a link.
+- A private adapter can supply a **Mentions** list of names quoted in reviewed notes. A name there can belong to more than one person. Where the adapter reports incomplete coverage, check **Synced** to see how many notes and profiles are available. An empty result offers the same coverage check.
 - **To-dos** keeps possible commitments in **Review** separate from accepted tasks. Select a circle to complete a task or reopen it. Expand a row for other actions and source notes. Confirm each change. Undo records another update and retains history.
 - **Capture** or **Command/Ctrl+Enter** opens a draft. A workspace can support tasks, notes or both. Agents can add structured proposals through [the normal capture workflow](commands.md#work-with-an-agent-or-script).
 - **Timeline** steps through dated memories. **Discover** tracks visited markers and finds paths between them. Unresolved questions and commitments in this view refer to the original notes.
@@ -107,6 +109,8 @@ The default cache under `~/.memory-pa/imprint` is separated by store, branch and
 An exported [standalone board](commands.md#explore-a-memory-board) contains private snapshot data. It cannot refresh the workspace or write back changes.
 
 ## Integrate another source
+
+In a projected snapshot, include all permitted name variants in each entity’s `aliases` string array. Use `mentions[].source_id` to identify the actual note. Optional `name_mentions` on a note are literal spellings in that note. A reviewed `supplements` entry has a unique source `id`, a short `label`, and permitted `text` for the reader. Keep these out of the original transcription. Omit withheld sources and any aliases, facts or connections that depend on them. Imprint rebuilds the in-memory search index on each new snapshot.
 
 For a new input, prefer a normal [proposal](format.md#proposals) with stable provider, account and record IDs. The importer controls authorization, privacy review, deduplication and when to fetch. Keep unsupported or ambiguous evidence out of the published view.
 

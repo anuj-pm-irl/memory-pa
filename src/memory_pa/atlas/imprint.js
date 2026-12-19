@@ -48,14 +48,14 @@ function activityRow(title, meta, preview, action) {
   button.append(copy,AtlasArt.icon("chevron"));
   return button;
 }
-function openPanelNote(note, action) {
+function openPanelNote(note, action, hit, term="") {
   if (area && note.topic !== area) {
     const view=imprintView;
     loadArea("");
     if (view) showImprintView(view);
     else closeRecord();
   }
-  openMemory(note);
+  openMemory(note,hit?.view,hit?.term||term);
   if (action) {
     const row=$("reader-body").querySelectorAll(".action")[note.actions.indexOf(action)];
     if (row) {
@@ -81,7 +81,7 @@ function viewControls(view, body) {
   const field=element("label","feed-query");
   const search=element("input");
   search.type="search";
-  search.placeholder={latest:"Search updates",todos:"Find a task",people:"Find a person",projects:"Find a project"}[view];
+  search.placeholder={latest:"Search updates",todos:"Find a task",people:"Search names and mentions",projects:"Search projects and companies"}[view];
   search.setAttribute("aria-label",search.placeholder);
   search.value=state.search;
   field.append(AtlasArt.icon("search"),search);
@@ -93,7 +93,8 @@ function viewControls(view, body) {
     people:[["recent","Recent"],["name","A–Z"]],
     projects:[["recent","Recent"],["name","A–Z"]]
   }[view];
-  if (!state.filter) state.filter=options[0][0];
+  if (view==="people" && allMemories.some(n=>n.name_mentions?.length)) options.push(["mentions","Mentions"]);
+  if (!options.some(([key])=>key===state.filter)) state.filter=options[0][0];
   const subhead=element("div","feed-subhead");
   const count=element("span");
   subhead.append(count);
@@ -104,11 +105,13 @@ function viewControls(view, body) {
     const matches=text=>!query || text.toLocaleLowerCase().includes(query);
     const pool=allMemories.filter(n=>!state.topic || state.topic===n.topic);
     let total;
-    if (view==="latest") total=latestImprint(list,pool,state.filter,matches);
+    if (view==="latest") total=latestImprint(list,pool,state.filter,query);
     else if (view==="todos") total=imprintTodos(list,pool,state.filter,matches,render);
-    else total=imprintDirectory(list,pool,view==="people",state.filter,matches,query);
+    else total=imprintDirectory(list,pool,view==="people",state.filter,query);
     const noun={latest:"update",todos:state.filter==="recorded"?"update":"task",people:"person",projects:"project"}[view];
-    count.textContent=quantity(total,noun,view==="people"?"people":noun+"s");
+    const directory=view==="people" || view==="projects";
+    count.textContent=directory && query ? quantity(total,"result") :
+      state.filter==="mentions" ? quantity(total,"name") : quantity(total,noun,view==="people"?"people":noun+"s");
     if (!total) {
       const empty=element("div","empty",query || state.topic ? "No matches in this view." :
         state.filter==="focus" ? "Star a task in Inbox to keep it here." : "Nothing here yet.");
@@ -117,6 +120,7 @@ function viewControls(view, body) {
         if (view==="latest") state.filter="all";
         viewControls(view,body);
       },"text-button"));
+      if (query && directory && !state.topic) showSearchCoverage(empty);
       list.append(empty);
     }
   };
@@ -135,7 +139,8 @@ function viewControls(view, body) {
   list.scrollTop=state.scroll;
   list.onscroll=()=>{state.scroll=list.scrollTop;};
 }
-function latestImprint(list,pool,filter,matches) {
+function latestImprint(list,pool,filter,query) {
+  const q=query && MemorySearch.terms(searchIndex(),query);
   const end=new Date();
   const start=new Date(end.getFullYear(),end.getMonth(),end.getDate()-(filter==="week"?6:29));
   const from=filter==="all"?"":imprintDate(start);
@@ -143,12 +148,15 @@ function latestImprint(list,pool,filter,matches) {
   if (!snapshot.live) $("imprint-panel-description").textContent=from ? activityDate(from)+" – "+activityDate(through) : "All saved dates";
   let last="", total=0;
   for (const note of pool) {
-    if ((from && (!note.date || note.date<from || note.date>through)) || !matches([note.title,note.headline,note.brief,note.summary,...note.decisions,topicLabel(note.topic)].join(" "))) continue;
+    if (from && (!note.date || note.date<from || note.date>through)) continue;
+    const hit=query && MemorySearch.lookup(searchIndex().documents.get(note.id),q);
+    if (query && !hit) continue;
     if (note.standalone && filter==="week" && !viewState.latest.search.trim()) continue;
     if (note.date!==last) sectionLabel(list,activityDate(note.date));
     last=note.date;
     const preview=note.decisions.find(line=>line.trim()&&!/^no (key |explicit )?decisions?\b/i.test(line)) || note.summary;
-    const row=activityRow(note.headline || note.title,topicLabel(note.topic),note.brief || preview,()=>openPanelNote(note));
+    const row=hit?passageRow(note,hit,query):
+      activityRow(note.headline || note.title,topicLabel(note.topic),note.brief || preview,()=>openPanelNote(note));
     row.classList.add("update-row");
     if (snapshot.live) row.prepend(AtlasArt.topicArt(note.topic));
     list.append(row);
@@ -205,34 +213,87 @@ function imprintTodos(list,pool,filter,matches,render) {
   }
   return total;
 }
-function imprintDirectory(list,pool,people,sort,matches,query) {
+function passageRow(note,hit,query) {
+  const term=hit.term||query;
+  const preview=hit.label==="Title" ? note.summary||topicLabel(note.topic) : MemorySearch.excerpt(hit,term);
+  const row=activityRow(note.title,dateLabel(note.date)+" · "+hit.label,preview,
+    ()=>openPanelNote(note,null,hit,term));
+  row.classList.add("mention-row");
+  markMatch(row.querySelector("strong"),note.title,term);
+  if(preview) markMatch(row.querySelector(".activity-preview"),preview,term);
+  return row;
+}
+
+function otherNameMatches(body,node) {
+  const name=node.groupedReference||baseName(node.name);
+  if (MemorySearch.query(name).words.length<2) return;
+  const attached=new Set(node.mentions.map(m=>m.source_id));
+  const index=searchIndex(), q=MemorySearch.terms(index,name);
+  const results=MemorySearch.passages(index,q,memories.filter(n=>!attached.has(n.id)));
+  if (!results.length) return;
+  const group=element("section","other-mentions");
+  group.append(sectionTitle("Other name matches","search"),
+    element("p","","These passages may refer to someone else."));
+  for (const {note,hit} of results) group.append(passageRow(note,hit,name));
+  body.append(group);
+}
+
+function browseMentions(list,allowed,index,q) {
+  const names=[];
+  for (const item of index.people) {
+    const notes=item.notes.filter(n=>allowed.has(n.id));
+    const rank=MemorySearch.nameRank(item.names,q);
+    if (notes.length && Number.isFinite(rank)) names.push({...item,notes,rank});
+  }
+  if (names.length) {
+    list.append(element("p","mention-guide","These names appear in saved notes. Matching words can refer to different people."));
+  }
+  for (const {name,notes} of names.sort((a,b)=>a.rank-b.rank||a.name.localeCompare(b.name))) {
+    const details=element("details","mention-sources");
+    const head=element("summary","");
+    const text=element("strong","");
+    markMatch(text,name,q.raw);
+    head.append(text,element("span","",quantity(notes.length,"note")),AtlasArt.icon("chevron"));
+    details.append(head);
+    details.ontoggle=()=>{
+      if (!details.open || details.children.length>1) return;
+      for(const note of notes) {
+        const hit=MemorySearch.lookup(index.documents.get(note.id),MemorySearch.query(name));
+        if (hit) details.append(passageRow(note,hit,name));
+      }
+    };
+    list.append(details);
+  }
+  return names.length;
+}
+
+function imprintDirectory(list,pool,people,sort,query) {
   const allowed=new Set(pool.map(n=>n.id));
+  const index=searchIndex(), q=MemorySearch.terms(index,query);
+  if (sort==="mentions" && !query) return browseMentions(list,allowed,index,q);
   const items=[];
-  for (const entity of snapshot.entities) {
+  for (const {node:entity,names,notes} of index.entities) {
     const featured=snapshot.archive?.featured?.includes(entity.id);
-    if (people ? entity.kind!=="person" : entity.kind!=="project" && !featured) continue;
-    const notes=entity.mentions.filter(m=>allowed.has(m.source_id)).map(m=>notesById.get(m.source_id)).sort(newest);
+    if (people ? entity.kind!=="person" : !["project","company"].includes(entity.kind) && !featured) continue;
+    const within=notes.filter(n=>allowed.has(n.id));
     const name=entity.groupedReference || entity.name;
-    if (!notes.length) continue;
-    const names=[name,entity.name,...(entity.aliases||[])].map(text=>text.toLocaleLowerCase());
-    const rank=!query||names.includes(query)?0:names.some(text=>text.startsWith(query))?1:names.some(matches)?2:3;
-    const related=rank===3 ? notes.find(note=>matches(note.title)) : notes[0];
-    if (!related) continue;
-    items.push({entity,name,rank,latest:related,count:notes.length});
+    const rank=MemorySearch.nameRank(names,q);
+    if (!within.length || !Number.isFinite(rank)) continue;
+    items.push({entity,name,rank,latest:within[0],count:within.length});
   }
   items.sort((a,b)=>a.rank-b.rank || (sort==="recent"?newest(a.latest,b.latest):0) || a.name.localeCompare(b.name));
   let last="";
-  for (const {entity,name,rank,latest,count} of items) {
-    const heading=query?(rank===3?"In note titles":"Matching names"):
-      sort==="recent"?activityDate(latest.date):name[0].toUpperCase();
+  for (const {entity,name,latest,count} of items) {
+    const heading=query?"Matching names":sort==="recent"?activityDate(latest.date):name[0].toUpperCase();
     if (heading!==last) sectionLabel(list,heading);
     last=heading;
     const row=activityRow(name,"",latest.title,event=>{
       if (!entities.some(n=>n.id===entity.id)) loadArea("",entity.id);
       const node=entities.find(n=>n.id===entity.id);
-      selectEntity(node,{keyboard:event.detail===0,from:people?"people":"projects"});
+      selectEntity(node,{query,keyboard:event.detail===0,from:people?"people":"projects"});
       if (snapshot.archive?.explore && node.trails.length) atlas.arrange(node);
     });
+    if (query) markMatch(row.querySelector("strong"),name,query);
     const badge=element("span","directory-art");
     const art={...entity,entries:[]};
     AtlasArt.decorate(art,false);
@@ -240,11 +301,21 @@ function imprintDirectory(list,pool,people,sort,matches,query) {
     badge.append(AtlasArt.artwork(art));
     row.prepend(badge);
     row.classList.add("directory-row");
-    const details=[entity.identity_status==="source_local"?"Source-local identity":"",quantity(count,"note"),sort==="name"?activityDate(latest.date):""];
+    const detail=entity.reference_label || (entity.kind==="company"?"Company":
+      entity.identity_status==="source_local"?"Source reference":"");
+    const details=[detail,quantity(count,"note"),sort==="name"?activityDate(latest.date):""];
     row.querySelector(".activity-copy").append(element("small","activity-meta",details.filter(Boolean).join(" · ")));
     list.append(row);
   }
-  return items.length;
+  if (!query) return items.length;
+  let hits=MemorySearch.passages(index,q,pool), heading="In your notes";
+  if (!hits.length && !items.length) {
+    hits=MemorySearch.partialTitles(index,q,pool);
+    heading="Only part of the name matches";
+  }
+  if (hits.length) sectionLabel(list,heading);
+  for (const {note,hit} of hits) list.append(passageRow(note,hit,query));
+  return items.length+hits.length;
 }
 
 function briefingKey(note) {

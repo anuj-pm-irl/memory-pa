@@ -334,7 +334,6 @@ function buildTopicCanvas() {
 
 // Search the full projection without changing the visible map or its camera as the user types.
 let finderScope = "all";
-let finderIndex;
 function mountFinder() {
   const dialog=element("dialog","finder");
   dialog.id="finder";
@@ -363,7 +362,12 @@ function mountFinder() {
   dialog.append(head,scopes,result,$("library-list"));
   document.body.append(dialog);
   search.oninput=drawFinder;
-  dialog.onclose=()=>$("guide-toggle").setAttribute("aria-expanded","false");
+  dialog.onclose=()=>{
+    if (dialog.open) return;
+    $("guide-toggle").setAttribute("aria-expanded","false");
+    $("library-list").replaceChildren();
+    search.value="";
+  };
   dialog.addEventListener("click",e=>{
     if(e.target===dialog && !dialog.firstElementChild.contains(e.target)) dialog.close();
   });
@@ -374,7 +378,7 @@ function mountFinder() {
       dialog.close();
       return;
     }
-    const buttons=[...$("library-list").querySelectorAll("button")];
+    const buttons=[...$("library-list").querySelectorAll(".activity-row")];
     if (!buttons.length) return;
     const index=buttons.indexOf(document.activeElement);
     if (e.key==="Enter" && document.activeElement===search) {
@@ -398,16 +402,9 @@ function openFinder() {
   $("search").focus({preventScroll:true});
 }
 function drawFinder() {
-  if (!finderIndex || finderIndex.board!==snapshot) {
-    const evidence = new Map(allMemories.map(note=>[note.id,[]]));
-    const entries = snapshot.entities.map(e=>{
-      const node={...e,entries:e.mentions.map(m=>({...m,note:notesById.get(m.source_id)})).filter(m=>m.note)};
-      for (const entry of node.entries) evidence.get(entry.note.id).push({node,entry});
-      return node;
-    });
-    finderIndex={board:snapshot,entities:entries,notes:allMemories.map(note=>({...note,evidence:evidence.get(note.id)}))};
-  }
-  const query=$("search").value.trim().toLocaleLowerCase();
+  const query=$("search").value.trim().toLowerCase();
+  const index=searchIndex();
+  const q=MemorySearch.terms(index,query);
   const list=$("library-list");
   list.replaceChildren();
   list.scrollTop=0;
@@ -429,63 +426,77 @@ function drawFinder() {
     count+=rows.length;
     for(const item of shown) append(item);
   }
-  function row(title,detail,icon,action) {
+  function row(title,detail,icon,action,term=query) {
     const line=activityRow(title,"",detail,()=>{
       $("finder").close();
       action();
     });
-    if(query) markMatch(line.querySelector("strong"),title,query);
+    if(term) {
+      markMatch(line.querySelector("strong"),title,term);
+      if(detail) markMatch(line.querySelector(".activity-preview"),detail,term);
+    }
     const badge=element("span","finder-art");
     badge.append(icon);
     line.prepend(badge);
     list.append(line);
   }
-  if (query && inScope("entities")) {
-    const topics=snapshot.topics.filter(t=>match(topicLabel(t))||match(t));
-    group("entities","Topics",topics,3,t=>row(topicLabel(t),"Explore topic",AtlasArt.topicArt(t),()=>openConnections(t)));
-  }
+  let named=0;
   if ((query || finderScope==="entities") && inScope("entities")) {
-    const names=[];
-    for (const node of finderIndex.entities) {
-      if (!node.entries.length) continue;
-      const hit=searchNode(node,query,new Map());
-      if (hit) names.push({node,hit});
+    const results=[];
+    for (const item of index.entities) {
+      const rank=MemorySearch.nameRank(item.names,q);
+      if (Number.isFinite(rank)) results.push({...item,rank});
     }
-    names.sort((a,b)=>a.hit.rank-b.hit.rank||a.node.name.localeCompare(b.node.name));
-    group("entities","Names",names,4,({node,hit})=>{
-      AtlasArt.decorate(node,snapshot.demo);
-      const detail=hit.match ? hit.label+" · "+snippet(hit.match,query) :
-        [capital(node.kind),quantity(node.entries.length,"note"),node.groupedReference?"Identity under review":""].filter(Boolean).join(" · ");
-      row(node.groupedReference||node.name,detail,AtlasArt.artwork(node),()=>{
+    results.sort((a,b)=>a.rank-b.rank||Number(b.node.kind==="person")-Number(a.node.kind==="person")||
+      a.node.name.localeCompare(b.node.name));
+    named=results.length;
+    group("entities","Names",results,4,({node,notes})=>{
+      const art={...node,entries:[]};
+      AtlasArt.decorate(art,snapshot.demo);
+      const detail=[node.reference_label||capital(node.kind),quantity(notes.length,"note"),
+        node.groupedReference?"Identity under review":""].filter(Boolean).join(" · ");
+      row(node.groupedReference||node.name,detail,AtlasArt.artwork(art),()=>{
         if (area) loadArea("",node.id);
         const target=entities.find(e=>e.id===node.id);
         if (!target) return;
-        selectEntity(target,{query,sourceId:hit.sourceId,keyboard:true});
-        if(target.trails.length)atlas.arrange(target);
+        selectEntity(target,{query,keyboard:true});
+        if(target.trails.length) atlas.arrange(target);
       });
     });
-  }
-  if (inScope("notes")) {
-    const notes=[];
-    for (const note of finderIndex.notes) {
-      const hit=searchNote(note,query);
-      if(hit)notes.push({note,hit});
+    if (query) {
+      const topics=snapshot.topics.filter(t=>match(topicLabel(t))||match(t));
+      group("entities","Topics",topics,3,t=>row(topicLabel(t),"Explore topic",AtlasArt.topicArt(t),()=>openConnections(t)));
     }
-    if(query)notes.sort((a,b)=>Number(match(b.note.title))-Number(match(a.note.title)));
-    group("notes",query?"Notes":"Recent notes",notes,query?4:5,({note,hit})=>{
-      const detail=hit.match ? hit.label+" · "+snippet(hit.match,query) : topicLabel(note.topic)+" · "+dateLabel(note.date);
-      row(note.headline||note.title,detail,AtlasArt.topicArt(note.topic),()=>{
+  }
+  const taskHits=inScope("tasks") ? snapshot.items.filter(item=>query ?
+    [item.title,item.owner].some(match) : finderScope==="tasks"||item.status==="open") : [];
+  if (inScope("notes") || (query && finderScope==="entities")) {
+    let notes=MemorySearch.passages(index,q,allMemories);
+    let label=query?(finderScope==="entities"?"Mentions in notes":"Notes"):"Recent notes";
+    if (query && !notes.length && !named && !taskHits.length && !count) {
+      notes=MemorySearch.partialTitles(index,q,allMemories);
+      label="Only part of the name matches";
+    }
+    group("notes",label,notes,query?4:5,({note,hit})=>{
+      const detail=hit.value && hit.label!=="Title" ? hit.label+" · "+MemorySearch.excerpt(hit,query) :
+        topicLabel(note.topic)+" · "+dateLabel(note.date);
+      const term=hit.term||query;
+      row(query?note.title:note.headline||note.title,detail,AtlasArt.topicArt(note.topic),()=>{
         if(area && area!==note.topic) loadArea("");
-        openMemory(notesById.get(note.id),hit.view,query);
-      });
+        openMemory(notesById.get(note.id),hit.view,term);
+      },term);
     });
   }
   if (inScope("tasks")) {
-    const tasks=snapshot.items.filter(item=>query ? [item.title,item.owner].some(match) : finderScope==="tasks"||item.status==="open");
+    const tasks=taskHits;
     group("tasks",query||finderScope==="tasks"?"Tasks":"Open tasks",tasks,3,item=>row(item.title,
       topicLabel(item.topic)+" · "+capital(item.status.replaceAll("_"," ")),AtlasArt.icon("task"),()=>live.openTask(item)));
   }
-  if(!count)list.append(element("p","empty",query?"No results. Try a shorter name or a different word.":"Nothing here yet."));
+  if (!count) {
+    const empty=element("div","empty",query?"No results. Try a shorter name or a different word.":"Nothing here yet.");
+    if (query && finderScope!=="tasks") showSearchCoverage(empty);
+    list.append(empty);
+  }
   $("result-count").textContent=quantity(count,"result");
 }
 

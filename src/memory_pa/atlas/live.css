@@ -377,3 +377,19 @@
   .live-portal .directory-back {top:5px}
   .live-portal .record-head.has-return {padding-top:44px;max-height:46dvh}
 }
+
+/* Recognise a source match without implying a relationship. */
+.live-portal .mention-guide {margin:10px var(--pad) 14px;font-size:14px;line-height:1.45;color:var(--muted)}
+.live-portal .mention-sources {margin:0 var(--pad);border-bottom:1px solid var(--line)}
+.live-portal .mention-sources summary {min-height:55px;display:flex;align-items:center;gap:9px;cursor:pointer;list-style:none}
+.live-portal .mention-sources summary::-webkit-details-marker {display:none}
+.live-portal .mention-sources strong {font-size:16px;font-weight:580;margin-right:auto;overflow-wrap:anywhere}
+.live-portal .mention-sources summary span {white-space:nowrap;font-size:13px;color:var(--muted)}
+.live-portal .mention-sources summary .icon {color:var(--muted);width:16px;flex-shrink:0}
+.live-portal .mention-sources[open] summary .icon {transform:rotate(90deg)}
+.live-portal :is(.other-mentions,.mention-sources) .mention-row {padding:12px;border-radius:15px;background:var(--soft,#f7f7f8);border:0;margin-bottom:9px}
+.live-portal .other-mentions>p {color:var(--muted);font-size:14px;margin:4px 0 15px}
+.live-portal .other-mentions {margin:22px 0 0}
+.live-portal :is(.other-mentions,.mention-sources) .mention-row:hover {background:#efeff0}
+.live-portal .mention-row .activity-preview {font-size:14px;line-height:1.45;color:#55545a;-webkit-line-clamp:3;overflow-wrap:anywhere}
+.live-portal .activity-row mark {background:#ffe6ec;border-radius:4px}
